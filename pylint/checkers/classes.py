@@ -1584,7 +1584,7 @@ a metaclass class method.",
         # regular class
         else:  # pylint: disable=else-if-used
             # class method
-            if node.type == "classmethod" or node.name == "__class_getitem__":
+            if node.type == "classmethod":
                 self._check_first_arg_config(
                     first,
                     self.config.valid_classmethod_first_arg,

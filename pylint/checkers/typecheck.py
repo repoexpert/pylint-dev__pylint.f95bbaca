@@ -357,7 +357,7 @@ MSGS = {
         "Value '%s' is unsubscriptable",
         "unsubscriptable-object",
         "Emitted when a subscripted value doesn't support subscription "
-        "(i.e. doesn't define __getitem__ method or __class_getitem__ for a class).",
+        "(i.e. doesn't define __getitem__ method).",
     ),
     "E1137": (
         "%r does not support item assignment",
