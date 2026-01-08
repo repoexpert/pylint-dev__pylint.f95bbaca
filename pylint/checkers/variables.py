@@ -352,12 +352,7 @@ def _is_type_checking_import(node):
 
 
 def _has_locals_call_after_node(stmt, scope):
-    skip_nodes = (
-        astroid.FunctionDef,
-        astroid.ClassDef,
-        astroid.Import,
-        astroid.ImportFrom,
-    )
+    skip_nodes = (astroid.FunctionDef, astroid.ClassDef)
     for call in scope.nodes_of_class(astroid.Call, skip_klass=skip_nodes):
         inferred = utils.safe_infer(call.func)
         if (
@@ -1580,7 +1575,10 @@ class VariablesChecker(BaseChecker):
             return
 
         # Ignore names imported by the global statement.
-        if isinstance(stmt, (astroid.Global, astroid.Import, astroid.ImportFrom)):
+        # FIXME: should only ignore them if it's assigned latter
+        if isinstance(stmt, astroid.Global):
+            return
+        if isinstance(stmt, (astroid.Import, astroid.ImportFrom)):
             # Detect imports, assigned to global statements.
             if global_names and _import_name_is_global(stmt, global_names):
                 return
@@ -1598,40 +1596,14 @@ class VariablesChecker(BaseChecker):
                 if name in nonlocal_names:
                     return
 
-            qname = asname = None
-            if isinstance(stmt, (astroid.Import, astroid.ImportFrom)):
+            if isinstance(stmt, astroid.Import):
                 # Need the complete name, which we don't have in .locals.
-                if len(stmt.names) > 1:
-                    import_names = next(
-                        (names for names in stmt.names if name in names), None
-                    )
-                else:
-                    import_names = stmt.names[0]
-                if import_names:
-                    qname, asname = import_names
-                    name = asname or qname
+                qname, asname = stmt.names[0]
+                name = asname or qname
 
             if _has_locals_call_after_node(stmt, node.scope()):
                 message_name = "possibly-unused-variable"
             else:
-                if isinstance(stmt, astroid.Import):
-                    if asname is not None:
-                        msg = "%s imported as %s" % (qname, asname)
-                    else:
-                        msg = "import %s" % name
-                    self.add_message("unused-import", args=msg, node=stmt)
-                    return
-                if isinstance(stmt, astroid.ImportFrom):
-                    if asname is not None:
-                        msg = "%s imported from %s as %s" % (
-                            qname,
-                            stmt.modname,
-                            asname,
-                        )
-                    else:
-                        msg = "%s imported from %s" % (name, stmt.modname)
-                    self.add_message("unused-import", args=msg, node=stmt)
-                    return
                 message_name = "unused-variable"
 
             # Don't check function stubs created only for type information
