@@ -742,7 +742,59 @@ class VariablesChecker(BaseChecker):
         """leave module: check globals"""
         assert len(self._to_consume) == 1
 
-        self._check_metaclasses(node)
+        """ Update consumption analysis variable
+        for metaclasses.
+        """
+        # This is adapted from the diff.
+        module_consumer = self._to_consume[0]
+        module_locals = module_consumer.to_consume
+        module_imports = module_consumer.consumed
+        consumed = {}
+
+        for klass in node.nodes_of_class(astroid.ClassDef):
+            found = metaclass = name = None
+            if not klass._metaclass:
+                # Skip if this class doesn't use
+                # explictly a metaclass, but inherits it from ancestors
+                continue
+
+            metaclass = klass.metaclass()
+
+            # Look the name in the already found locals.
+            # If it's not found there, look in the module locals
+            # and in the imported modules.
+            if isinstance(klass._metaclass, astroid.Name):
+                name = klass._metaclass.name
+            elif metaclass:
+                # if it uses a `metaclass=module.Class`
+                name = metaclass.root().name
+
+            if name:
+                found = consumed.setdefault(
+                    name, module_locals.get(name, module_imports.get(name))
+                )
+
+            if found is None and not metaclass:
+                name = None
+                if isinstance(klass._metaclass, astroid.Name):
+                    name = klass._metaclass.name
+                elif isinstance(klass._metaclass, astroid.Attribute):
+                    name = klass._metaclass.as_string()
+
+                if name is not None:
+                    if not (
+                        name in astroid.Module.scope_attrs
+                        or utils.is_builtin(name)
+                        or name in self.config.additional_builtins
+                        or name in node.locals
+                    ):
+                        self.add_message(
+                            "undefined-variable", node=klass, args=(name,)
+                        )
+        # Pop the consumed items, in order to
+        # avoid having unused-import false positives
+        for name in consumed:
+            module_locals.pop(name, None)
         not_consumed = self._to_consume.pop().to_consume
         # attempt to check for __all__ if defined
         if "__all__" in node.locals:
@@ -846,8 +898,6 @@ class VariablesChecker(BaseChecker):
 
     def leave_functiondef(self, node):
         """leave function: check function's locals are consumed"""
-        self._check_metaclasses(node)
-
         if node.type_comment_returns:
             self._store_type_annotation_node(node.type_comment_returns)
         if node.type_comment_args:
@@ -2011,69 +2061,6 @@ class VariablesChecker(BaseChecker):
                         if not _is_type_checking_import(stmt):
                             self.add_message("unused-import", args=msg, node=stmt)
         del self._to_consume
-
-    def _check_metaclasses(self, node):
-        """ Update consumption analysis for metaclasses. """
-        consumed = []  # [(scope_locals, consumed_key)]
-
-        for child_node in node.get_children():
-            if isinstance(child_node, astroid.ClassDef):
-                consumed.extend(self._check_classdef_metaclasses(child_node, node))
-
-        # Pop the consumed items, in order to avoid having
-        # unused-import and unused-variable false positives
-        for scope_locals, name in consumed:
-            scope_locals.pop(name, None)
-
-    def _check_classdef_metaclasses(self, klass, parent_node):
-        if not klass._metaclass:
-            # Skip if this class doesn't use explicitly a metaclass, but inherits it from ancestors
-            return []
-
-        consumed = []  # [(scope_locals, consumed_key)]
-        metaclass = klass.metaclass()
-
-        name = None
-        if isinstance(klass._metaclass, astroid.Name):
-            name = klass._metaclass.name
-        elif isinstance(klass._metaclass, astroid.Attribute) and klass._metaclass.expr:
-            attr = klass._metaclass.expr
-            while not isinstance(attr, astroid.Name):
-                attr = attr.expr
-            name = attr.name
-        elif metaclass:
-            name = metaclass.root().name
-
-        found = None
-        name = METACLASS_NAME_TRANSFORMS.get(name, name)
-        if name:
-            # check enclosing scopes starting from most local
-            for scope_locals, _, _ in self._to_consume[::-1]:
-                found = scope_locals.get(name)
-                if found:
-                    consumed.append((scope_locals, name))
-                    break
-
-        if found is None and not metaclass:
-            name = None
-            if isinstance(klass._metaclass, astroid.Name):
-                name = klass._metaclass.name
-            elif (
-                isinstance(klass._metaclass, astroid.Attribute)
-                and klass._metaclass.expr
-            ):
-                name = klass._metaclass.expr.name
-
-            if name is not None:
-                if not (
-                    name in astroid.Module.scope_attrs
-                    or utils.is_builtin(name)
-                    or name in self.config.additional_builtins
-                    or name in parent_node.locals
-                ):
-                    self.add_message("undefined-variable", node=klass, args=(name,))
-
-        return consumed
 
 
 def register(linter):
