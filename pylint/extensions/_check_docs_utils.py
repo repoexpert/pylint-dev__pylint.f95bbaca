@@ -477,19 +477,17 @@ class GoogleDocstring(Docstring):
         re.X | re.S | re.M,
     )
 
-    re_param_line = re.compile(
-        r"""
+    re_param_line = re.compile(r"""
         \s*  \*{{0,2}}(\w+)             # identifier potentially with asterisks
         \s*  ( [(]
-            {type}
+            (?:{container_type}|{type})
             (?:,\s+optional)?
             [)] )? \s* :                # optional type declaration
         \s*  (.*)                       # beginning of optional description
     """.format(
-            type=re_multiple_type
-        ),
-        re.X | re.S | re.M,
-    )
+        type=re_type,
+        container_type=re_container_type
+    ), re.X | re.S | re.M)
 
     re_raise_section = re.compile(
         _re_section_template.format(r"Raises"), re.X | re.S | re.M
@@ -509,15 +507,13 @@ class GoogleDocstring(Docstring):
         _re_section_template.format(r"Returns?"), re.X | re.S | re.M
     )
 
-    re_returns_line = re.compile(
-        r"""
-        \s* ({type}:)?                    # identifier
+    re_returns_line = re.compile(r"""
+        \s* ({container_type}:|{type}:)?  # identifier
         \s* (.*)                          # beginning of description
     """.format(
-            type=re_multiple_type
-        ),
-        re.X | re.S | re.M,
-    )
+        type=re_type,
+        container_type=re_container_type
+    ), re.X | re.S | re.M)
 
     re_property_returns_line = re.compile(
         r"""
@@ -736,18 +732,16 @@ class NumpyDocstring(GoogleDocstring):
         re.X | re.S | re.M,
     )
 
-    re_param_line = re.compile(
-        r"""
+    re_param_line = re.compile(r"""
         \s*  (\w+)                      # identifier
         \s*  :
-        \s*  (?:({type})(?:,\s+optional)?)? # optional type declaration
+        \s*  ({container_type}|{type})? # optional type declaration
         \n                              # description starts on a new line
         \s* (.*)                        # description
     """.format(
-            type=GoogleDocstring.re_multiple_type
-        ),
-        re.X | re.S,
-    )
+        type=GoogleDocstring.re_type,
+        container_type=GoogleDocstring.re_container_type
+    ), re.X | re.S)
 
     re_raise_section = re.compile(
         _re_section_template.format(r"Raises"), re.X | re.S | re.M
@@ -767,16 +761,14 @@ class NumpyDocstring(GoogleDocstring):
         _re_section_template.format(r"Returns?"), re.X | re.S | re.M
     )
 
-    re_returns_line = re.compile(
-        r"""
+    re_returns_line = re.compile(r"""
         \s* (?:\w+\s+:\s+)? # optional name
-        ({type})$                         # type declaration
-        \s* (.*)                          # optional description
+        ({container_type}|{type})$ # type declaration
+        \s* (.*)                       # optional description
     """.format(
-            type=GoogleDocstring.re_multiple_type
-        ),
-        re.X | re.S | re.M,
-    )
+        type=GoogleDocstring.re_type,
+        container_type=GoogleDocstring.re_container_type
+    ), re.X | re.S | re.M)
 
     re_yields_section = re.compile(
         _re_section_template.format(r"Yields?"), re.X | re.S | re.M
