@@ -101,14 +101,6 @@ def returns_something(return_node):
     return not (isinstance(returns, astroid.Const) and returns.value is None)
 
 
-def _get_raise_target(node):
-    if isinstance(node.exc, astroid.Call):
-        func = node.exc.func
-        if isinstance(func, (astroid.Name, astroid.Attribute)):
-            return utils.safe_infer(func)
-    return None
-
-
 def _split_multiple_exc_types(target: str) -> List[str]:
     delimiters = r"(\s*,(?:\s*or\s)?\s*|\s+or\s+)"
     return re.split(delimiters, target)
@@ -134,16 +126,8 @@ def possible_exc_types(node):
         inferred = utils.safe_infer(node.exc)
         if inferred:
             excs = [inferred.name]
-    elif node.exc is None:
-        handler = node.parent
-        while handler and not isinstance(handler, astroid.ExceptHandler):
-            handler = handler.parent
-
-        if handler and handler.type:
-            inferred_excs = astroid.unpack_infer(handler.type)
-            excs = (exc.name for exc in inferred_excs if exc is not astroid.Uninferable)
-    else:
-        target = _get_raise_target(node)
+    elif isinstance(node.exc, astroid.Call) and isinstance(node.exc.func, astroid.Name):
+        target = utils.safe_infer(node.exc.func)
         if isinstance(target, astroid.ClassDef):
             excs = [target.name]
         elif isinstance(target, astroid.FunctionDef):
@@ -159,6 +143,14 @@ def possible_exc_types(node):
                     and utils.inherit_from_std_ex(val)
                 ):
                     excs.append(val.name)
+    elif node.exc is None:
+        handler = node.parent
+        while handler and not isinstance(handler, astroid.ExceptHandler):
+            handler = handler.parent
+
+        if handler and handler.type:
+            inferred_excs = astroid.unpack_infer(handler.type)
+            excs = (exc.name for exc in inferred_excs if exc is not astroid.Uninferable)
 
     try:
         return {exc for exc in excs if not utils.node_ignores_exception(node, exc)}
@@ -236,10 +228,7 @@ class Docstring:
 
 
 class SphinxDocstring(Docstring):
-    re_type = r"""
-        [~!.]?               # Optional link style prefix
-        \w(?:\w|\.[^\.])*    # Valid python name
-        """
+    re_type = r"[\w\.]+"
 
     re_simple_container_type = r"""
         {type}                        # a container type
@@ -311,7 +300,13 @@ class SphinxDocstring(Docstring):
         except|exception
         )
         \s+                     # whitespace
-        ({type})                # exception type
+
+        (?:                     # type declaration
+        ({type})
+        \s+
+        )?
+
+        (\w+)                   # Parameter name
         \s*                     # whitespace
         :                       # final colon
         """.format(
@@ -338,8 +333,8 @@ class SphinxDocstring(Docstring):
         types = set()
 
         for match in re.finditer(self.re_raise_in_docstring, self.doc):
-            raise_type = match.group(1)
-            types.update(_split_multiple_exc_types(raise_type))
+            raise_type = match.group(2)
+            types.add(raise_type)
 
         return types
 
