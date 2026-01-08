@@ -21,7 +21,6 @@
 # Copyright (c) 2018 Alan Chan <achan961117@gmail.com>
 # Copyright (c) 2018 Sushobhit <31987769+sushobhit27@users.noreply.github.com>
 # Copyright (c) 2018 Yury Gribov <tetra2005@gmail.com>
-# Copyright (c) 2018 Caio Carrara <ccarrara@redhat.com>
 # Copyright (c) 2018 ssolanki <sushobhitsolanki@gmail.com>
 # Copyright (c) 2018 Bryce Guinta <bryce.guinta@protonmail.com>
 # Copyright (c) 2018 Bryce Guinta <bryce.paul.guinta@gmail.com>
@@ -1280,7 +1279,7 @@ def is_subclass_of(child: astroid.ClassDef, parent: astroid.ClassDef) -> bool:
     :param parent: Node to check for superclass.
     :returns: True if child is derived from parent. False otherwise.
     """
-    if not all(isinstance(node, astroid.ClassDef) for node in (child, parent)):
+    if not any(isinstance(node, astroid.ClassDef) for node in (child, parent)):
         return False
 
     for ancestor in child.ancestors():
