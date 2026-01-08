@@ -70,7 +70,6 @@ import astroid.scoped_nodes
 from astroid.arguments import CallSite
 
 from pylint import checkers, exceptions, interfaces
-from pylint import utils as lint_utils
 from pylint.checkers import utils
 from pylint.checkers.utils import (
     is_overload_stub,
@@ -919,11 +918,6 @@ class BasicErrorChecker(_BasicChecker):
                     ):
                         return
 
-            dummy_variables_rgx = lint_utils.get_global_option(
-                self, "dummy-variables-rgx", default=None
-            )
-            if dummy_variables_rgx and dummy_variables_rgx.match(node.name):
-                return
             self.add_message(
                 "function-redefined",
                 node=node,
