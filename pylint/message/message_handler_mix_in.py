@@ -102,7 +102,8 @@ class MessagesHandlerMixIn:
         if msgid.lower() in self._checkers:
             for checker in self._checkers[msgid.lower()]:
                 for _msgid in checker.msgs:
-                    self._set_msg_status(_msgid, enable, scope, line)
+                    if _msgid in self.msgs_store._old_message_definitions:
+                        self._set_msg_status(_msgid, enable, scope, line)
             return
 
         # msgid is report id?
