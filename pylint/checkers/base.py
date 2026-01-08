@@ -922,7 +922,7 @@ class BasicErrorChecker(_BasicChecker):
             dummy_variables_rgx = lint_utils.get_global_option(
                 self, "dummy-variables-rgx", default=None
             )
-            if dummy_variables_rgx and dummy_variables_rgx.match(node.name):
+            if dummy_variables_rgx and dummy_variables_rgx.match(defined_self.name):
                 return
             self.add_message(
                 "function-redefined",
