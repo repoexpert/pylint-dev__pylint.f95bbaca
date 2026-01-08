@@ -462,17 +462,13 @@ class UnsupportedFormatCharacter(Exception):
         self.index = index
 
 
-def parse_format_string(
-    format_string: str,
-) -> Tuple[Set[str], int, Dict[str, str], List[str]]:
+def parse_format_string(format_string: str) -> Tuple[Set[str], int]:
     """Parses a format string, returning a tuple of (keys, num_args), where keys
     is the set of mapping keys in the format string, and num_args is the number
     of arguments required by the format string.  Raises
     IncompleteFormatString or UnsupportedFormatCharacter if a
     parse error occurs."""
     keys = set()
-    key_types = dict()
-    pos_types = []
     num_args = 0
 
     def next_char(i):
@@ -529,12 +525,10 @@ def parse_format_string(
                 raise UnsupportedFormatCharacter(i)
             if key:
                 keys.add(key)
-                key_types[key] = char
             elif char != "%":
                 num_args += 1
-                pos_types.append(char)
         i += 1
-    return keys, num_args, key_types, pos_types
+    return keys, num_args
 
 
 def split_format_field_names(format_string) -> Tuple[str, Iterable[Tuple[bool, str]]]:

@@ -335,7 +335,7 @@ class LoggingChecker(checkers.BaseChecker):
         if isinstance(format_string, str):
             try:
                 if self._format_style == "old":
-                    keyword_args, required_num_args, _, _ = utils.parse_format_string(
+                    keyword_args, required_num_args = utils.parse_format_string(
                         format_string
                     )
                     if keyword_args:
