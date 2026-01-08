@@ -492,12 +492,6 @@ class Python3Checker(checkers.BaseChecker):
             "__rdiv__ = __rtruediv__ should be preferred."
             "(method is not used by Python 3)",
         ),
-        "W1645": (
-            "Exception.message removed in Python 3",
-            "exception-message-attribute",
-            "Used when the message attribute is accessed on an Exception.  Use "
-            "str(exception) instead.",
-        ),
         "W1646": (
             "non-text encoding used in str.decode",
             "invalid-str-codec",
@@ -1256,41 +1250,6 @@ class Python3Checker(checkers.BaseChecker):
                     continue
                 if utils.inherit_from_std_ex(inferred):
                     self.add_message("indexing-exception", node=node)
-        except astroid.InferenceError:
-            return
-
-    def visit_assignattr(self, node):
-        if isinstance(node.assign_type(), astroid.AugAssign):
-            self.visit_attribute(node)
-
-    def visit_delattr(self, node):
-        self.visit_attribute(node)
-
-    @utils.check_messages("exception-message-attribute", "xreadlines-attribute")
-    def visit_attribute(self, node):
-        """Look for removed attributes"""
-        if node.attrname == "xreadlines":
-            self.add_message("xreadlines-attribute", node=node)
-            return
-
-        exception_message = "message"
-        try:
-            for inferred in _infer_if_relevant_attr(
-                node, self._deprecated_attrs | {exception_message}
-            ):
-                if isinstance(inferred, astroid.Instance) and utils.inherit_from_std_ex(
-                    inferred
-                ):
-                    if node.attrname == exception_message:
-
-                        # Exceptions with .message clearly defined are an exception
-                        if exception_message in inferred.instance_attrs:
-                            continue
-                        self.add_message("exception-message-attribute", node=node)
-                if isinstance(inferred, astroid.Module):
-                    self._warn_if_deprecated(
-                        node, inferred.name, {node.attrname}, report_on_modules=False
-                    )
         except astroid.InferenceError:
             return
 
