@@ -1257,7 +1257,7 @@ a metaclass class method.",
         methods)
         """
         # Check self
-        if self._uses_mandatory_method_param(node):
+        if self.is_first_attr(node):
             self._accessed.set_accessed(node)
             return
         if not self.linter.is_message_enabled("protected-access"):
@@ -1266,9 +1266,7 @@ a metaclass class method.",
         self._check_protected_attribute_access(node)
 
     def visit_assignattr(self, node):
-        if isinstance(
-            node.assign_type(), astroid.AugAssign
-        ) and self._uses_mandatory_method_param(node):
+        if isinstance(node.assign_type(), astroid.AugAssign) and self.is_first_attr(node):
             self._accessed.set_accessed(node)
         self._check_in_slots(node)
 
@@ -1325,7 +1323,7 @@ a metaclass class method.",
         if not isinstance(node, astroid.AssignAttr):
             return
 
-        if self._uses_mandatory_method_param(node):
+        if self.is_first_attr(node):
             return
         self._check_protected_attribute_access(node)
 
@@ -1402,10 +1400,6 @@ a metaclass class method.",
                 and isinstance(node.expr.func, astroid.Name)
                 and node.expr.func.name == "super"
             ):
-                return
-
-            # If the expression begins with a call to type(self), that's ok.
-            if self._is_type_self_call(node.expr):
                 return
 
             # We are in a class, one remaining valid cases, Klass._attr inside
@@ -1732,23 +1726,12 @@ a metaclass class method.",
                 "signature-differs", args=(class_type, method1.name), node=method1
             )
 
-    def _uses_mandatory_method_param(self, node):
+    def is_first_attr(self, node):
         """Check that attribute lookup name use first attribute variable name
-
-        Name is `self` for method, `cls` for classmethod and `mcs` for metaclass.
+        (self for method, cls for classmethod and mcs for metaclass).
         """
-        return self._is_mandatory_method_param(node.expr)
-
-    def _is_mandatory_method_param(self, node):
-        """Check if astroid.Name corresponds to first attribute variable name
-
-        Name is `self` for method, `cls` for classmethod and `mcs` for metaclass.
-        """
-        return (
-            self._first_attrs
-            and isinstance(node, astroid.Name)
-            and node.name == self._first_attrs[-1]
-        )
+        return self._first_attrs and isinstance(node.expr, astroid.Name) and \
+                   node.expr.name == self._first_attrs[-1]
 
 
 class SpecialMethodsChecker(BaseChecker):
