@@ -479,7 +479,7 @@ class GoogleDocstring(Docstring):
 
     re_param_line = re.compile(
         r"""
-        \s*  \*{{0,2}}(\w+)             # identifier potentially with asterisks
+        \s*  (\w+)                    # identifier
         \s*  ( [(]
             {type}
             (?:,\s+optional)?
