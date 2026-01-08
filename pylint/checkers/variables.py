@@ -1977,8 +1977,6 @@ class VariablesChecker(BaseChecker):
                         # Most likely a typing import if it wasn't used so far.
                         continue
 
-                    if as_name == "_":
-                        continue
                     if as_name is None:
                         msg = "import %s" % imported_name
                     else:
