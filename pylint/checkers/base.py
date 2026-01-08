@@ -663,9 +663,6 @@ class BasicErrorChecker(_BasicChecker):
             if child.scope() is node
         }
 
-        if not scope_globals:
-            return
-
         for node_name in node.nodes_of_class(astroid.Name):
             if node_name.scope() is not node:
                 continue
@@ -695,9 +692,6 @@ class BasicErrorChecker(_BasicChecker):
                 if same_scope(child)
             )
         )
-
-        if not nonlocals:
-            return
 
         global_vars = set(
             from_iter(
@@ -797,26 +791,20 @@ class BasicErrorChecker(_BasicChecker):
             return
 
         # __init__ was called
-        abstract_methods = _has_abstract_methods(inferred)
-
-        if not abstract_methods:
-            return
-
         metaclass = inferred.metaclass()
+        abstract_methods = _has_abstract_methods(inferred)
 
         if metaclass is None:
             # Python 3.4 has `abc.ABC`, which won't be detected
             # by ClassNode.metaclass()
             for ancestor in inferred.ancestors():
-                if ancestor.qname() == "abc.ABC":
+                if ancestor.qname() == "abc.ABC" and abstract_methods:
                     self.add_message(
                         "abstract-class-instantiated", args=(inferred.name,), node=node
                     )
-                    break
-
             return
 
-        if metaclass.qname() in ABC_METACLASSES:
+        if metaclass.qname() in ABC_METACLASSES and abstract_methods:
             self.add_message(
                 "abstract-class-instantiated", args=(inferred.name,), node=node
             )
