@@ -519,12 +519,6 @@ class Python3Checker(checkers.BaseChecker):
             "deprecated-string-function",
             "Used when accessing a string function that has been deprecated in Python 3.",
         ),
-        "W1650": (
-            "Using str.translate with deprecated deletechars parameters",
-            "deprecated-str-translate-call",
-            "Used when using the deprecated deletechars parameters from str.translate.  Use "
-            "re.sub to remove the desired characters ",
-        ),
         "W1651": (
             "Accessing a deprecated function on the itertools module",
             "deprecated-itertools-function",
@@ -1129,46 +1123,13 @@ class Python3Checker(checkers.BaseChecker):
                 self.add_message("using-cmp-argument", node=node)
                 return
 
-    @staticmethod
-    def _is_constant_string_or_name(node):
-        if isinstance(node, astroid.Const):
-            return isinstance(node.value, str)
-        return isinstance(node, astroid.Name)
-
-    @staticmethod
-    def _is_none(node):
-        return isinstance(node, astroid.Const) and node.value is None
-
-    @staticmethod
-    def _has_only_n_positional_args(node, number_of_args):
-        return len(node.args) == number_of_args and all(node.args) and not node.keywords
-
-    @staticmethod
-    def _could_be_string(inferred_types):
-        confidence = INFERENCE if inferred_types else INFERENCE_FAILURE
-        for inferred_type in inferred_types:
-            if inferred_type is astroid.Uninferable:
-                confidence = INFERENCE_FAILURE
-            elif not (
-                isinstance(inferred_type, astroid.Const)
-                and isinstance(inferred_type.value, str)
-            ):
-                return None
-        return confidence
-
     def visit_call(self, node):
         self._check_cmp_argument(node)
 
         if isinstance(node.func, astroid.Attribute):
-            inferred_types = set()
 
             try:
-                for inferred_receiver in _infer_if_relevant_attr(
-                    node.func, self._relevant_call_attrs
-                ):
-                    if inferred_receiver is astroid.Uninferable:
-                        continue
-                    inferred_types.add(inferred_receiver)
+                for inferred_receiver in node.func.expr.infer():
                     if isinstance(inferred_receiver, astroid.Module):
                         self._warn_if_deprecated(
                             node,
@@ -1186,38 +1147,10 @@ class Python3Checker(checkers.BaseChecker):
             except astroid.InferenceError:
                 pass
             if node.args:
-                is_str_confidence = self._could_be_string(inferred_types)
-                if is_str_confidence:
-                    if (
-                        node.func.attrname in ("encode", "decode")
-                        and len(node.args) >= 1
-                        and node.args[0]
-                    ):
+                if node.func.attrname in ("encode", "decode"):
+                    if len(node.args) >= 1 and node.args[0]:
                         first_arg = node.args[0]
                         self._validate_encoding(first_arg, node)
-                    if (
-                        node.func.attrname == "translate"
-                        and self._has_only_n_positional_args(node, 2)
-                        and self._is_none(node.args[0])
-                        and self._is_constant_string_or_name(node.args[1])
-                    ):
-                        # The above statement looking for calls of the form:
-                        #
-                        # foo.translate(None, 'abc123')
-                        #
-                        # or
-                        #
-                        # foo.translate(None, some_variable)
-                        #
-                        # This check is somewhat broad and _may_ have some false positives, but
-                        # after checking several large codebases it did not have any false
-                        # positives while finding several real issues.  This call pattern seems
-                        # rare enough that the trade off is worth it.
-                        self.add_message(
-                            "deprecated-str-translate-call",
-                            node=node,
-                            confidence=is_str_confidence,
-                        )
                 return
             if node.keywords:
                 return
