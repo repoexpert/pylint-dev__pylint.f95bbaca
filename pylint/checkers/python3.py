@@ -485,13 +485,6 @@ class Python3Checker(checkers.BaseChecker):
             "__idiv__ = __itruediv__ should be preferred."
             "(method is not used by Python 3)",
         ),
-        "W1644": (
-            "__rdiv__ method defined",
-            "rdiv-method",
-            "Used when a __rdiv__ method is defined.  Using `__rtruediv__` and setting"
-            "__rdiv__ = __rtruediv__ should be preferred."
-            "(method is not used by Python 3)",
-        ),
         "W1645": (
             "Exception.message removed in Python 3",
             "exception-message-attribute",
@@ -636,7 +629,6 @@ class Python3Checker(checkers.BaseChecker):
             "__cmp__",
             "__div__",
             "__idiv__",
-            "__rdiv__",
         ]
     )
 
