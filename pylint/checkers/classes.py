@@ -1072,7 +1072,6 @@ a metaclass class method.",
 
         # Check values of default args
         klass = function.parent.frame()
-        meth_node = None
         for overridden in klass.local_attr_ancestors(function.name):
             # get astroid for the searched method
             try:
@@ -1096,22 +1095,6 @@ a metaclass class method.",
         # Detect if the parameters are the same as the call's arguments.
         params = _signature_from_arguments(function.args)
         args = _signature_from_call(call)
-
-        if meth_node is not None:
-
-            def form_annotations(arguments):
-                annotations = chain(
-                    (arguments.posonlyargs_annotations or []), arguments.annotations
-                )
-                return [
-                    annotation.as_string() for annotation in filter(None, annotations)
-                ]
-
-            called_annotations = form_annotations(function.args)
-            overridden_annotations = form_annotations(meth_node.args)
-            if called_annotations and overridden_annotations:
-                if called_annotations != overridden_annotations:
-                    return
 
         if _definition_equivalent_to_call(params, args):
             self.add_message(
