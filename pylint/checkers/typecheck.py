@@ -1023,20 +1023,8 @@ accessed. Python regular expressions are accepted.",
                 hint = ""
         return msg, hint
 
-    @check_messages(
-        "assignment-from-no-return",
-        "assignment-from-none",
-        "non-str-assignment-to-dunder-name",
-    )
+    @check_messages("assignment-from-no-return", "assignment-from-none")
     def visit_assign(self, node):
-        """
-        Process assignments in the AST.
-        """
-
-        self._check_assignment_from_function_call(node)
-        self._check_dundername_is_string(node)
-
-    def _check_assignment_from_function_call(self, node):
         """check that if assigning to a function call, the function is
         possibly returning something valuable
         """
@@ -1083,31 +1071,6 @@ accessed. Python regular expressions are accepted.",
                     break
             else:
                 self.add_message("assignment-from-none", node=node)
-
-    def _check_dundername_is_string(self, node):
-        """
-        Check a string is assigned to self.__name__
-        """
-
-        # Check the left hand side of the assignment is <something>.__name__
-        lhs = node.targets[0]
-        if not isinstance(lhs, astroid.node_classes.AssignAttr):
-            return
-        if not lhs.attrname == "__name__":
-            return
-
-        # If the right hand side is not a string
-        rhs = node.value
-        if isinstance(rhs, astroid.Const) and isinstance(rhs.value, str):
-            return
-        inferred = utils.safe_infer(rhs)
-        if not inferred:
-            return
-        if not (
-            isinstance(inferred, astroid.Const) and isinstance(inferred.value, str)
-        ):
-            # Add the message
-            self.add_message("non-str-assignment-to-dunder-name", node=node)
 
     def _check_uninferable_call(self, node):
         """
