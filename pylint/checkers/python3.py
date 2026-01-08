@@ -1088,17 +1088,13 @@ class Python3Checker(checkers.BaseChecker):
         if not self._future_division and node.op == "/":
             for arg in (node.left, node.right):
                 inferred = utils.safe_infer(arg)
-                # If we can infer the object and that object is not an int, bail out.
+                # If we can infer the object and that object is not a numeric one, bail out.
                 if inferred and not (
-                    (
-                        isinstance(inferred, astroid.Const)
-                        and isinstance(inferred.value, int)
-                    )
-                    or (
-                        isinstance(inferred, astroid.Instance)
-                        and inferred.name == "int"
-                    )
+                    isinstance(inferred, astroid.Const)
+                    and isinstance(inferred.value, (int, float))
                 ):
+                    break
+                if isinstance(arg, astroid.Const) and isinstance(arg.value, float):
                     break
             else:
                 self.add_message("old-division", node=node)
