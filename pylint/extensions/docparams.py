@@ -306,9 +306,6 @@ class DocstringParameterChecker(BaseChecker):
         if not (doc.has_returns() or (doc.has_property_returns() and is_property)):
             self.add_message("missing-return-doc", node=func_node)
 
-        if func_node.returns:
-            return
-
         if not (doc.has_rtype() or (doc.has_property_type() and is_property)):
             self.add_message("missing-return-type-doc", node=func_node)
 
@@ -524,9 +521,6 @@ class DocstringParameterChecker(BaseChecker):
                 warning_node,
             )
 
-        for index, arg_name in enumerate(arguments_node.args):
-            if arguments_node.annotations[index]:
-                params_with_type.add(arg_name.name)
         for index, arg_name in enumerate(arguments_node.kwonlyargs):
             if arguments_node.kwonlyargs_annotations[index]:
                 params_with_type.add(arg_name.name)
