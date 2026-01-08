@@ -525,11 +525,6 @@ class Python3Checker(checkers.BaseChecker):
             "Used when using the deprecated deletechars parameters from str.translate.  Use "
             "re.sub to remove the desired characters ",
         ),
-        "W1651": (
-            "Accessing a deprecated function on the itertools module",
-            "deprecated-itertools-function",
-            "Used when accessing a function on itertools that has been removed in Python 3.",
-        ),
         "W1652": (
             "Accessing a deprecated fields on the types module",
             "deprecated-types-field",
@@ -665,11 +660,6 @@ class Python3Checker(checkers.BaseChecker):
 
     _bad_python3_module_map = {
         "sys-max-int": {"sys": frozenset(["maxint"])},
-        "deprecated-itertools-function": {
-            "itertools": frozenset(
-                ["izip", "ifilter", "imap", "izip_longest", "ifilterfalse"]
-            )
-        },
         "deprecated-types-field": {
             "types": frozenset(
                 [
