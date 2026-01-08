@@ -299,11 +299,7 @@ group are mutually exclusive.",
         # read configuration
         linter.disable("I")
         linter.enable("c-extension-no-member")
-        try:
-            linter.read_config_file(verbose=self.verbose)
-        except OSError as ex:
-            print(ex, file=sys.stderr)
-            sys.exit(32)
+        linter.read_config_file(verbose=self.verbose)
 
         config_parser = linter.cfgfile_parser
         # run init hook, if present, before loading plugins
