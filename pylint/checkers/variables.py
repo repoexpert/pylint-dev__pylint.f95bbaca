@@ -65,7 +65,7 @@ from pylint.utils import get_global_option
 SPECIAL_OBJ = re.compile("^_{2}[a-z]+_{2}$")
 FUTURE = "__future__"
 # regexp for ignored argument name
-IGNORED_ARGUMENT_NAMES = re.compile("_.*|^ignored_|^unused_")
+IGNORED_ARGUMENT_NAMES = re.compile('_.*')
 # In Python 3.7 abc has a Python implementation which is preferred
 # by astroid. Unfortunately this also messes up our explicit checks
 # for `abc`
@@ -612,7 +612,7 @@ class VariablesChecker(BaseChecker):
         (
             "dummy-variables-rgx",
             {
-                "default": "_+$|(_[a-zA-Z0-9_]*[a-zA-Z0-9]+?$)|dummy|^ignored_|^unused_",
+                "default": ('_+$|(_[a-zA-Z0-9_]*[a-zA-Z0-9]+?$)|dummy'),
                 "type": "regexp",
                 "metavar": "<regexp>",
                 "help": "A regular expression matching the name of dummy "
