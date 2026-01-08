@@ -48,7 +48,7 @@ from pylint import checkers, interfaces
 from pylint.checkers import utils
 from pylint.checkers.utils import find_try_except_wrapper_node, node_ignores_exception
 from pylint.constants import WarningScope
-from pylint.interfaces import INFERENCE, INFERENCE_FAILURE
+from pylint.interfaces import INFERENCE_FAILURE
 
 _ZERO = re.compile("^0+$")
 
@@ -1145,16 +1145,16 @@ class Python3Checker(checkers.BaseChecker):
 
     @staticmethod
     def _could_be_string(inferred_types):
-        confidence = INFERENCE if inferred_types else INFERENCE_FAILURE
         for inferred_type in inferred_types:
-            if inferred_type is astroid.Uninferable:
-                confidence = INFERENCE_FAILURE
-            elif not (
-                isinstance(inferred_type, astroid.Const)
-                and isinstance(inferred_type.value, str)
+            if not (
+                inferred_type == astroid.Uninferable
+                or (
+                    isinstance(inferred_type, astroid.Const)
+                    and isinstance(inferred_type.value, str)
+                )
             ):
-                return None
-        return confidence
+                return False
+        return True
 
     def visit_call(self, node):
         self._check_cmp_argument(node)
@@ -1163,12 +1163,10 @@ class Python3Checker(checkers.BaseChecker):
             inferred_types = set()
 
             try:
-                for inferred_receiver in _infer_if_relevant_attr(
-                    node.func, self._relevant_call_attrs
-                ):
+                for inferred_receiver in node.func.expr.infer():
                     if inferred_receiver is astroid.Uninferable:
                         continue
-                    inferred_types.add(inferred_receiver)
+                    inferred_types.add(type(inferred_receiver))
                     if isinstance(inferred_receiver, astroid.Module):
                         self._warn_if_deprecated(
                             node,
@@ -1186,8 +1184,7 @@ class Python3Checker(checkers.BaseChecker):
             except astroid.InferenceError:
                 pass
             if node.args:
-                is_str_confidence = self._could_be_string(inferred_types)
-                if is_str_confidence:
+                if self._could_be_string(inferred_types):
                     if (
                         node.func.attrname in ("encode", "decode")
                         and len(node.args) >= 1
@@ -1213,11 +1210,7 @@ class Python3Checker(checkers.BaseChecker):
                         # after checking several large codebases it did not have any false
                         # positives while finding several real issues.  This call pattern seems
                         # rare enough that the trade off is worth it.
-                        self.add_message(
-                            "deprecated-str-translate-call",
-                            node=node,
-                            confidence=is_str_confidence,
-                        )
+                        self.add_message("deprecated-str-translate-call", node=node)
                 return
             if node.keywords:
                 return
