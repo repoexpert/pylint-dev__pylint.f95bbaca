@@ -278,19 +278,6 @@ class FormatChecker(BaseTokenChecker):
             },
         ),
         (
-            "single-line-class-stmt",
-            {
-                "default": False,
-                "type": "yn",
-                "metavar": "<y_or_n>",
-                "help": (
-                    "Allow the body of a class to be on the same "
-                    "line as the declaration if body contains "
-                    "single statement."
-                ),
-            },
-        ),
-        (
             "max-module-lines",
             {
                 "default": 1000,
@@ -618,12 +605,6 @@ class FormatChecker(BaseTokenChecker):
             isinstance(node.parent, nodes.If)
             and not node.parent.orelse
             and self.config.single_line_if_stmt
-        ):
-            return
-        if (
-            isinstance(node.parent, nodes.ClassDef)
-            and len(node.parent.body) == 1
-            and self.config.single_line_class_stmt
         ):
             return
 
