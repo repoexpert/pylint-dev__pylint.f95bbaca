@@ -1880,7 +1880,7 @@ class VariablesChecker(BaseChecker):
             except astroid.InferenceError:
                 return None
         if module_names:
-            modname = module.name if module else "__dict__"
+            modname = module and module.name or "__dict__"
             self.add_message(
                 "no-name-in-module", node=node, args=(".".join(module_names), modname)
             )

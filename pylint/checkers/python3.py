@@ -1131,9 +1131,8 @@ class Python3Checker(checkers.BaseChecker):
 
     @staticmethod
     def _is_constant_string_or_name(node):
-        if isinstance(node, astroid.Const):
-            return isinstance(node.value, str)
-        return isinstance(node, astroid.Name)
+        return (isinstance(node, astroid.Const) and isinstance(node.value, six.string_types)) or \
+                isinstance(node, astroid.Name)
 
     @staticmethod
     def _is_none(node):

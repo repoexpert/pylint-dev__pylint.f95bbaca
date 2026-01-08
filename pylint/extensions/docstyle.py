@@ -42,7 +42,7 @@ class DocStringStyleChecker(checkers.BaseChecker):
         self._check_docstring("class", node)
 
     def visit_functiondef(self, node):
-        ftype = "method" if node.is_method() else "function"
+        ftype = node.is_method() and "method" or "function"
         self._check_docstring(ftype, node)
 
     visit_asyncfunctiondef = visit_functiondef
