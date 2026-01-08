@@ -1067,12 +1067,6 @@ class BasicChecker(_BasicChecker):
             'print("value: {}".format(123)). This might not be what the user '
             "intended to do.",
         ),
-        "W0129": (
-            "Assert statement has a string literal as its first argument. The assert will %s fail.",
-            "assert-on-string-literal",
-            "Used when an assert statement has a string literal as its first argument, which will "
-            "cause the assert to always pass.",
-        ),
     }
 
     reports = (("RP0101", "Statistics by type", report_by_type_stats),)
@@ -1437,22 +1431,15 @@ class BasicChecker(_BasicChecker):
                 elif name == "eval":
                     self.add_message("eval-used", node=node)
 
-    @utils.check_messages("assert-on-tuple", "assert-on-string-literal")
+    @utils.check_messages("assert-on-tuple")
     def visit_assert(self, node):
-        """check whether assert is used on a tuple or string literal."""
+        """check the use of an assert statement on a tuple."""
         if (
             node.fail is None
             and isinstance(node.test, astroid.Tuple)
             and len(node.test.elts) == 2
         ):
             self.add_message("assert-on-tuple", node=node)
-
-        if isinstance(node.test, astroid.Const) and isinstance(node.test.value, str):
-            if node.test.value:
-                when = "never"
-            else:
-                when = "always"
-            self.add_message("assert-on-string-literal", node=node, args=(when,))
 
     @utils.check_messages("duplicate-key")
     def visit_dict(self, node):
