@@ -24,47 +24,19 @@
 """Check source code is ascii only or has an encoding declaration (PEP 263)"""
 
 import re
-import tokenize
 
+from pylint.interfaces import IRawChecker
 from pylint.checkers import BaseChecker
-from pylint.interfaces import IRawChecker, ITokenChecker
-from pylint.message import MessagesHandlerMixIn
-from pylint.utils.pragma_parser import OPTION_PO, PragmaParserError, parse_pragma
 
 
-class ByIdManagedMessagesChecker(BaseChecker):
-
-    """checks for messages that are enabled or disabled by id instead of symbol."""
-
-    __implements__ = IRawChecker
-
-    # configuration section name
-    name = "miscellaneous"
-    msgs = {
-        "I0023": (
-            "%s",
-            "use-symbolic-message-instead",
-            "Used when a message is enabled or disabled by id.",
-        )
-    }
-
-    options = ()
-
-    def process_module(self, module):
-        """inspect the source file to find messages activated or deactivated by id."""
-        managed_msgs = MessagesHandlerMixIn.get_by_id_managed_msgs()
-        for (mod_name, msg_id, msg_symbol, lineno, is_disabled) in managed_msgs:
-            if mod_name == module.name:
-                if is_disabled:
-                    txt = "Id '{ident}' is used to disable '{symbol}' message emission".format(
-                        ident=msg_id, symbol=msg_symbol
-                    )
-                else:
-                    txt = "Id '{ident}' is used to enable '{symbol}' message emission".format(
-                        ident=msg_id, symbol=msg_symbol
-                    )
-                self.add_message("use-symbolic-message-instead", line=lineno, args=txt)
-        MessagesHandlerMixIn.clear_by_id_managed_msgs()
+MSGS = {
+    "W0511": ("%s", "fixme", "Used when a warning note as FIXME or XXX is detected."),
+    "I0023": (
+        "%s",
+        "use-symbolic-message-instead",
+        "Used when a message is enabled or disabled by id.",
+    ),
+}
 
 
 class EncodingChecker(BaseChecker):
@@ -74,18 +46,11 @@ class EncodingChecker(BaseChecker):
     * encoding issues.
     """
 
-    __implements__ = (IRawChecker, ITokenChecker)
+    __implements__ = IRawChecker
 
     # configuration section name
     name = "miscellaneous"
-    msgs = {
-        "W0511": (
-            "%s",
-            "fixme",
-            "Used when a warning note as FIXME or XXX is detected.",
-        )
-    }
-
+    msgs = MSGS
     options = (
         (
             "notes",
@@ -93,32 +58,23 @@ class EncodingChecker(BaseChecker):
                 "type": "csv",
                 "metavar": "<comma separated values>",
                 "default": ("FIXME", "XXX", "TODO"),
-                "help": (
-                    "List of note tags to take in consideration, "
-                    "separated by a comma."
-                ),
-            },
-        ),
-        (
-            "notes-rgx",
-            {
-                "type": "string",
-                "metavar": "<regexp>",
-                "help": "Regular expression of note tags to take in consideration.",
+                "help": "List of note tags to take in consideration, "
+                "separated by a comma.",
             },
         ),
     )
 
-    def open(self):
-        super().open()
+    def _check_note(self, notes, lineno, line):
+        # First, simply check if the notes are in the line at all. This is an
+        # optimisation to prevent using the regular expression on every line,
+        # but rather only on lines which may actually contain one of the notes.
+        if not any(note in line for note in self.config.notes):
+            return
 
-        notes = "|".join(map(re.escape, self.config.notes))
-        if self.config.notes_rgx:
-            regex_string = r"#\s*(%s|%s)\b" % (notes, self.config.notes_rgx)
-        else:
-            regex_string = r"#\s*(%s)\b" % (notes)
-
-        self._fixme_pattern = re.compile(regex_string, re.I)
+        match = notes.search(line)
+        if not match:
+            return
+        self.add_message("fixme", args=line[match.start(1) :].rstrip(), line=lineno)
 
     def _check_encoding(self, lineno, line, file_encoding):
         try:
@@ -142,58 +98,20 @@ class EncodingChecker(BaseChecker):
         else:
             encoding = "ascii"
 
+        if self.config.notes:
+            notes = re.compile(
+                r"#\s*(%s)\b" % "|".join(map(re.escape, self.config.notes)), re.I
+            )
+        else:
+            notes = None
+
         with module.stream() as stream:
             for lineno, line in enumerate(stream):
-                self._check_encoding(lineno + 1, line, encoding)
-
-    def process_tokens(self, tokens):
-        """inspect the source to find fixme problems"""
-        if not self.config.notes:
-            return
-        comments = (
-            token_info for token_info in tokens if token_info.type == tokenize.COMMENT
-        )
-        for comment in comments:
-            comment_text = comment.string[1:].lstrip()  # trim '#' and whitespaces
-
-            # handle pylint disable clauses
-            disable_option_match = OPTION_PO.search(comment_text)
-            if disable_option_match:
-                try:
-                    values = []
-                    try:
-                        for pragma_repr in (
-                            p_rep
-                            for p_rep in parse_pragma(disable_option_match.group(2))
-                            if p_rep.action == "disable"
-                        ):
-                            values.extend(pragma_repr.messages)
-                    except PragmaParserError:
-                        # Printing useful information dealing with this error is done in the lint package
-                        pass
-                    if set(values) & set(self.config.notes):
-                        continue
-                except ValueError:
-                    self.add_message(
-                        "bad-inline-option",
-                        args=disable_option_match.group(1).strip(),
-                        line=comment.start[0],
-                    )
-                    continue
-
-            # emit warnings if necessary
-            match = self._fixme_pattern.search("#" + comment_text.lower())
-            if match:
-                note = match.group(1)
-                self.add_message(
-                    "fixme",
-                    col_offset=comment.string.lower().index(note.lower()),
-                    args=comment_text,
-                    line=comment.start[0],
-                )
+                line = self._check_encoding(lineno + 1, line, encoding)
+                if line is not None and notes:
+                    self._check_note(notes, lineno + 1, line)
 
 
 def register(linter):
     """required method to auto register this checker"""
     linter.register_checker(EncodingChecker(linter))
-    linter.register_checker(ByIdManagedMessagesChecker(linter))
