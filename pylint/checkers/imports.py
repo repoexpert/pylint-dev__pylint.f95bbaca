@@ -47,7 +47,11 @@ import sys
 from distutils import sysconfig
 
 import astroid
-from astroid import modutils
+from astroid.modutils import (
+    file_from_modpath,
+    get_module_part,
+    is_standard_module,
+)
 from astroid.decorators import cached
 
 from pylint.checkers import BaseChecker
@@ -60,7 +64,7 @@ from pylint.exceptions import EmptyReportError
 from pylint.graph import DotBackend, get_cycles
 from pylint.interfaces import IAstroidChecker
 from pylint.reporters.ureports.nodes import Paragraph, VerbatimText
-from pylint.utils import IsortDriver, get_global_option
+from pylint.utils import get_global_option
 
 
 def _qualified_names(modname):
@@ -288,8 +292,6 @@ MSGS = {
 }
 
 
-DEFAULT_STANDARD_LIBRARY = ()
-DEFAULT_KNOWN_THIRD_PARTY = ("enchant",)
 DEFAULT_PREFERRED_MODULES = ()
 
 
@@ -359,26 +361,6 @@ class ImportsChecker(BaseChecker):
                 "metavar": "<file.dot>",
                 "help": "Create a graph of internal dependencies in the"
                 " given file (report RP0402 must not be disabled).",
-            },
-        ),
-        (
-            "known-standard-library",
-            {
-                "default": DEFAULT_STANDARD_LIBRARY,
-                "type": "csv",
-                "metavar": "<modules>",
-                "help": "Force import order to recognize a module as part of "
-                "the standard compatibility libraries.",
-            },
-        ),
-        (
-            "known-third-party",
-            {
-                "default": DEFAULT_KNOWN_THIRD_PARTY,
-                "type": "csv",
-                "metavar": "<modules>",
-                "help": "Force import order to recognize a module as part of "
-                "a third party library.",
             },
         ),
         (
@@ -669,10 +651,7 @@ class ImportsChecker(BaseChecker):
 
     def _record_import(self, node, importedmodnode):
         """Record the package `node` imports from"""
-        if isinstance(node, astroid.ImportFrom):
-            importedname = node.modname
-        else:
-            importedname = importedmodnode.name if importedmodnode else None
+        importedname = importedmodnode.name if importedmodnode else None
         if not importedname:
             importedname = node.names[0][0].split(".")[0]
 
@@ -698,80 +677,50 @@ class ImportsChecker(BaseChecker):
 
         Imports must follow this order: standard, 3rd party, local
         """
-        std_imports = []
-        third_party_imports = []
-        first_party_imports = []
-        # need of a list that holds third or first party ordered import
-        external_imports = []
+        extern_imports = []
         local_imports = []
-        third_party_not_ignored = []
-        first_party_not_ignored = []
-        local_not_ignored = []
-        isort_driver = IsortDriver(self.config)
+        std_imports = []
         for node, modname in self._imports_stack:
-            if modname.startswith("."):
-                package = "." + modname.split(".")[1]
-            else:
-                package = modname.split(".")[0]
-            nested = not isinstance(node.parent, astroid.Module)
-            ignore_for_import_order = not self.linter.is_message_enabled(
-                "wrong-import-order", node.fromlineno
-            )
-            import_category = isort_driver.place_module(package)
-            node_and_package_import = (node, package)
-            if import_category in ("FUTURE", "STDLIB"):
-                std_imports.append(node_and_package_import)
-                wrong_import = (
-                    third_party_not_ignored
-                    or first_party_not_ignored
-                    or local_not_ignored
-                )
+            package = modname.split(".")[0]
+            if is_standard_module(modname):
+                std_imports.append((node, package))
+                wrong_import = extern_imports or local_imports
+                if not wrong_import:
+                    continue
                 if self._is_fallback_import(node, wrong_import):
                     continue
-                if wrong_import and not nested:
-                    self.add_message(
-                        "wrong-import-order",
-                        node=node,
-                        args=(
-                            'standard import "%s"' % node.as_string(),
-                            '"%s"' % wrong_import[0][0].as_string(),
-                        ),
-                    )
-            elif import_category == "THIRDPARTY":
-                third_party_imports.append(node_and_package_import)
-                external_imports.append(node_and_package_import)
-                if not nested and not ignore_for_import_order:
-                    third_party_not_ignored.append(node_and_package_import)
-                wrong_import = first_party_not_ignored or local_not_ignored
-                if wrong_import and not nested:
-                    self.add_message(
-                        "wrong-import-order",
-                        node=node,
-                        args=(
-                            'third party import "%s"' % node.as_string(),
-                            '"%s"' % wrong_import[0][0].as_string(),
-                        ),
-                    )
-            elif import_category == "FIRSTPARTY":
-                first_party_imports.append(node_and_package_import)
-                external_imports.append(node_and_package_import)
-                if not nested and not ignore_for_import_order:
-                    first_party_not_ignored.append(node_and_package_import)
-                wrong_import = local_not_ignored
-                if wrong_import and not nested:
-                    self.add_message(
-                        "wrong-import-order",
-                        node=node,
-                        args=(
-                            'first party import "%s"' % node.as_string(),
-                            '"%s"' % wrong_import[0][0].as_string(),
-                        ),
-                    )
-            elif import_category == "LOCALFOLDER":
-                local_imports.append((node, package))
-                if not nested and not ignore_for_import_order:
-                    local_not_ignored.append((node, package))
-        return std_imports, external_imports, local_imports
+                self.add_message(
+                    "wrong-import-order",
+                    node=node,
+                    args=(
+                        'standard import "%s"' % node.as_string(),
+                        '"%s"' % wrong_import[0][0].as_string(),
+                    ),
+                )
+            else:
+                try:
+                    filename = file_from_modpath([package])
+                except ImportError:
+                    continue
+                if not filename:
+                    continue
+
+                filename = os.path.normcase(os.path.abspath(filename))
+                if not any(filename.startswith(path) for path in self._site_packages):
+                    local_imports.append((node, package))
+                    continue
+                extern_imports.append((node, package))
+                if not local_imports:
+                    continue
+                self.add_message(
+                    "wrong-import-order",
+                    node=node,
+                    args=(
+                        'external import "%s"' % node.as_string(),
+                        '"%s"' % local_imports[0][0].as_string(),
+                    ),
+                )
+        return std_imports, extern_imports, local_imports
 
     def _get_imported_module(self, importnode, modname):
         try:
@@ -807,14 +756,14 @@ class ImportsChecker(BaseChecker):
         base = os.path.splitext(os.path.basename(module_file))[0]
 
         try:
-            importedmodname = modutils.get_module_part(importedmodname, module_file)
+            importedmodname = get_module_part(importedmodname, module_file)
         except ImportError:
             pass
 
         if context_name == importedmodname:
             self.add_message("import-self", node=node)
 
-        elif not modutils.is_standard_module(importedmodname):
+        elif not is_standard_module(importedmodname):
             # if this is not a package __init__ module
             if base != "__init__" and context_name not in self._module_pkg:
                 # record the module's parent, or the module itself if this is
