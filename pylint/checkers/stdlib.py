@@ -280,7 +280,7 @@ class StdlibChecker(BaseChecker):
     }
 
     def _check_bad_thread_instantiation(self, node):
-        if not node.kwargs and not node.keywords and len(node.args) <= 1:
+        if not node.kwargs and node.args:
             self.add_message("bad-thread-instantiation", node=node)
 
     def _check_for_preexec_fn_in_popen(self, node):
