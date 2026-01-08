@@ -169,13 +169,6 @@ MSGS = {
         '"except A or B:".  If intending to catch multiple, '
         'rewrite as "except (A, B):"',
     ),
-    "W0715": (
-        "Exception arguments suggest string formatting might be intended",
-        "raising-format-tuple",
-        "Used when passing multiple arguments to an exception "
-        "constructor, the first of them a string literal containing what "
-        "appears to be placeholders intended for formatting",
-    ),
     "W0716": (
         "Invalid exception operation. %s",
         "wrong-exception-operation",
@@ -215,14 +208,6 @@ class ExceptionRaiseRefVisitor(BaseVisitor):
     def visit_call(self, call):
         if isinstance(call.func, astroid.Name):
             self.visit_name(call.func)
-        if (
-            len(call.args) > 1
-            and isinstance(call.args[0], astroid.Const)
-            and isinstance(call.args[0].value, str)
-        ):
-            msg = call.args[0].value
-            if "%" in msg or ("{" in msg and "}" in msg):
-                self._checker.add_message("raising-format-tuple", node=self._node)
 
 
 class ExceptionRaiseLeafVisitor(BaseVisitor):
@@ -283,12 +268,12 @@ class ExceptionsChecker(checkers.BaseChecker):
         super().open()
 
     @utils.check_messages(
+        "nonstandard-exception",
         "misplaced-bare-raise",
         "raising-bad-type",
         "raising-non-exception",
         "notimplemented-raised",
         "bad-exception-context",
-        "raising-format-tuple",
         "raise-missing-from",
     )
     def visit_raise(self, node):
