@@ -39,7 +39,6 @@
 import itertools
 import re
 import tokenize
-from collections import namedtuple
 
 import astroid
 from astroid import bases
@@ -168,9 +167,6 @@ def _is_conditional_import(node):
     return isinstance(
         parent, (astroid.TryExcept, astroid.ExceptHandler, astroid.If, astroid.IfExp)
     )
-
-
-Branch = namedtuple("Branch", ["node", "is_py2_only"])
 
 
 class Python3Checker(checkers.BaseChecker):
@@ -902,57 +898,11 @@ class Python3Checker(checkers.BaseChecker):
         DICT_METHODS | _deprecated_attrs | {"encode", "decode", "translate"}
     )
 
-    _python_2_tests = frozenset(
-        [
-            astroid.extract_node(x).repr_tree()
-            for x in [
-                "sys.version_info[0] == 2",
-                "sys.version_info[0] < 3",
-                "sys.version_info == (2, 7)",
-                "sys.version_info <= (2, 7)",
-                "sys.version_info < (3, 0)",
-            ]
-        ]
-    )
-
     def __init__(self, *args, **kwargs):
         self._future_division = False
         self._future_absolute_import = False
         self._modules_warned_about = set()
-        self._branch_stack = []
         super().__init__(*args, **kwargs)
-
-    # pylint: disable=keyword-arg-before-vararg, arguments-differ
-    def add_message(self, msg_id, always_warn=False, *args, **kwargs):
-        if always_warn or not (
-            self._branch_stack and self._branch_stack[-1].is_py2_only
-        ):
-            super().add_message(msg_id, *args, **kwargs)
-
-    def _is_py2_test(self, node):
-        if isinstance(node.test, astroid.Attribute) and isinstance(
-            node.test.expr, astroid.Name
-        ):
-            if node.test.expr.name == "six" and node.test.attrname == "PY2":
-                return True
-        elif (
-            isinstance(node.test, astroid.Compare)
-            and node.test.repr_tree() in self._python_2_tests
-        ):
-            return True
-        return False
-
-    def visit_if(self, node):
-        self._branch_stack.append(Branch(node, self._is_py2_test(node)))
-
-    def leave_if(self, node):
-        assert self._branch_stack.pop().node == node
-
-    def visit_ifexp(self, node):
-        self._branch_stack.append(Branch(node, self._is_py2_test(node)))
-
-    def leave_ifexp(self, node):
-        assert self._branch_stack.pop().node == node
 
     def visit_module(self, node):  # pylint: disable=unused-argument
         """Clear checker state after previous module."""
@@ -1034,7 +984,7 @@ class Python3Checker(checkers.BaseChecker):
 
     @utils.check_messages("print-statement")
     def visit_print(self, node):
-        self.add_message("print-statement", node=node, always_warn=True)
+        self.add_message("print-statement", node=node)
 
     def _warn_if_deprecated(self, node, module, attributes, report_on_modules=True):
         for message, module_map in self._bad_python3_module_map.items():
