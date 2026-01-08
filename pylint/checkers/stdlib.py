@@ -45,7 +45,6 @@ THREADING_THREAD = "threading.Thread"
 COPY_COPY = "copy.copy"
 OS_ENVIRON = "os._Environ"
 ENV_GETTERS = {"os.getenv"}
-SUBPROCESS_POPEN = "subprocess.Popen"
 SUBPROCESS_RUN = "subprocess.run"
 OPEN_MODULE = "_io"
 
@@ -142,16 +141,6 @@ class StdlibChecker(BaseChecker):
             "Env manipulation functions return None or str values. "
             "Supplying anything different as a default may cause bugs. "
             "See https://docs.python.org/3/library/os.html#os.getenv. ",
-        ),
-        "W1509": (
-            "Using preexec_fn keyword which may be unsafe in the presence "
-            "of threads",
-            "subprocess-popen-preexec-fn",
-            "The preexec_fn parameter is not safe to use in the presence "
-            "of threads in your application. The child process could "
-            "deadlock before exec is called. If you must use it, keep it "
-            "trivial! Minimize the number of libraries you call into."
-            "https://docs.python.org/3/library/subprocess.html#popen-constructor",
         ),
         "W1510": (
             "Using subprocess.run without explicitly set `check` is not recommended.",
@@ -283,12 +272,6 @@ class StdlibChecker(BaseChecker):
         if not node.kwargs and not node.keywords and len(node.args) <= 1:
             self.add_message("bad-thread-instantiation", node=node)
 
-    def _check_for_preexec_fn_in_popen(self, node):
-        if node.keywords:
-            for keyword in node.keywords:
-                if keyword.arg == "preexec_fn":
-                    self.add_message("subprocess-popen-preexec-fn", node=node)
-
     def _check_for_check_kw_in_run(self, node):
         kwargs = {keyword.arg for keyword in (node.keywords or ())}
         if "check" not in kwargs:
@@ -309,7 +292,6 @@ class StdlibChecker(BaseChecker):
         "shallow-copy-environ",
         "invalid-envvar-value",
         "invalid-envvar-default",
-        "subprocess-popen-preexec-fn",
         "subprocess-run-check",
     )
     def visit_call(self, node):
@@ -323,11 +305,11 @@ class StdlibChecker(BaseChecker):
                         self._check_open_mode(node)
                 elif inferred.root().name == UNITTEST_CASE:
                     self._check_redundant_assert(node, inferred)
-                elif isinstance(inferred, astroid.ClassDef):
-                    if inferred.qname() == THREADING_THREAD:
-                        self._check_bad_thread_instantiation(node)
-                    elif inferred.qname() == SUBPROCESS_POPEN:
-                        self._check_for_preexec_fn_in_popen(node)
+                elif (
+                    isinstance(inferred, astroid.ClassDef)
+                    and inferred.qname() == THREADING_THREAD
+                ):
+                    self._check_bad_thread_instantiation(node)
                 elif isinstance(inferred, astroid.FunctionDef):
                     name = inferred.qname()
                     if name == COPY_COPY:
