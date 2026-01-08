@@ -1269,8 +1269,14 @@ def is_postponed_evaluation_enabled(node: astroid.node_classes.NodeNG) -> bool:
     if PY310_PLUS:
         return True
 
+    name = "annotations"
     module = node.root()
-    return "annotations" in module.future_imports
+    stmt = module.locals.get(name)
+    return (
+        stmt
+        and isinstance(stmt[0], astroid.ImportFrom)
+        and stmt[0].modname == "__future__"
+    )
 
 
 def is_subclass_of(child: astroid.ClassDef, parent: astroid.ClassDef) -> bool:
