@@ -948,7 +948,14 @@ class VariablesChecker(BaseChecker):
 
         name = node.name
         frame = stmt.scope()
-        start_index = len(self._to_consume) - 1
+        # if the name node is used as a function default argument's value or as
+        # a decorator, then start from the parent frame of the function instead
+        # of the function frame - and thus open an inner class scope
+        if (utils.is_func_default(node) or utils.is_func_decorator(node)
+                or utils.is_ancestor_name(frame, node)):
+            start_index = len(self._to_consume) - 2
+        else:
+            start_index = len(self._to_consume) - 1
 
         undefined_variable_is_enabled = self.linter.is_message_enabled(
             "undefined-variable"
