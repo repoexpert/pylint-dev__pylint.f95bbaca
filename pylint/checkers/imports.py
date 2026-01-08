@@ -939,10 +939,6 @@ class ImportsChecker(BaseChecker):
         return self._filter_dependencies_graph(internal=True)
 
     def _check_wildcard_imports(self, node, imported_module):
-        if node.root().package:
-            # Skip the check if in __init__.py issue #2026
-            return
-
         wildcard_import_is_allowed = self._wildcard_import_is_allowed(imported_module)
         for name, _ in node.names:
             if name == "*" and not wildcard_import_is_allowed:
