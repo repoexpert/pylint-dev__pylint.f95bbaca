@@ -2208,7 +2208,10 @@ class DocStringChecker(_BasicChecker):
         if docstring is None:
             if not report_missing:
                 return
-            lines = utils.get_node_last_lineno(node) - node.lineno
+            if node.body:
+                lines = node.body[-1].lineno - node.body[0].lineno + 1
+            else:
+                lines = 0
 
             if node_type == "module" and not lines:
                 # If the module has no body, there's no reason
