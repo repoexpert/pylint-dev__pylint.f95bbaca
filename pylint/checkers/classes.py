@@ -1779,12 +1779,6 @@ class SpecialMethodsChecker(BaseChecker):
             "too many, it might not work at all.",
             {"old_names": [("E0235", "bad-context-manager")]},
         ),
-        "E0303": (
-            "__len__ does not return non-negative integer",
-            "invalid-length-returned",
-            "Used when a __len__ method returns something which is not a "
-            "non-negative integer",
-        ),
         "E0304": (
             "__bool__ does not return bool",
             "invalid-bool-returned",
@@ -1846,7 +1840,6 @@ class SpecialMethodsChecker(BaseChecker):
         BaseChecker.__init__(self, linter)
         self._protocol_map = {
             "__iter__": self._check_iter,
-            "__len__": self._check_len,
             "__bool__": self._check_bool,
             "__index__": self._check_index,
             "__repr__": self._check_repr,
@@ -1862,7 +1855,6 @@ class SpecialMethodsChecker(BaseChecker):
     @check_messages(
         "unexpected-special-method-signature",
         "non-iterator-returned",
-        "invalid-length-returned",
         "invalid-bool-returned",
         "invalid-index-returned",
         "invalid-repr-returned",
@@ -2013,12 +2005,6 @@ class SpecialMethodsChecker(BaseChecker):
     def _check_iter(self, node, inferred):
         if not self._is_iterator(inferred):
             self.add_message("non-iterator-returned", node=node)
-
-    def _check_len(self, node, inferred):
-        if not self._is_int(inferred):
-            self.add_message("invalid-length-returned", node=node)
-        elif isinstance(inferred, astroid.Const) and inferred.value < 0:
-            self.add_message("invalid-length-returned", node=node)
 
     def _check_bool(self, node, inferred):
         if not self._is_bool(inferred):
