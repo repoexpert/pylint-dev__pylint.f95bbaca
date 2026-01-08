@@ -1148,7 +1148,7 @@ accessed. Python regular expressions are accepted.",
 
                 try:
                     all_returns_are_callable = all(
-                        return_node.callable() or return_node is astroid.Uninferable
+                        return_node.callable()
                         for return_node in attr.infer_call_result(node)
                     )
                 except astroid.InferenceError:
