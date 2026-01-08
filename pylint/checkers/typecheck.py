@@ -378,12 +378,6 @@ MSGS = {
         "as a metaclass, something which might be invalid for using as "
         "a metaclass.",
     ),
-    "E1140": (
-        "Dict key is unhashable",
-        "unhashable-dict-key",
-        "Emitted when a dict key is not hashable "
-        "(i.e. doesn't define __hash__ method).",
-    ),
     "E1141": (
         "Unpacking a dictionary in iteration without calling .items()",
         "dict-iter-missing-items",
@@ -1675,7 +1669,6 @@ accessed. Python regular expressions are accepted.",
         "unsubscriptable-object",
         "unsupported-assignment-operation",
         "unsupported-delete-operation",
-        "unhashable-dict-key",
         "invalid-sequence-index",
         "invalid-slice-index",
     )
@@ -1685,22 +1678,6 @@ accessed. Python regular expressions are accepted.",
         supported_protocol = None
         if isinstance(node.value, (astroid.ListComp, astroid.DictComp)):
             return
-
-        if isinstance(node.value, astroid.Dict):
-            # Assert dict key is hashable
-            if isinstance(node.slice, (astroid.Index, astroid.Slice)):
-                # In Python 3.9 the Index, Slice and ExtSlice nodes are no longer in use
-                inferred = safe_infer(node.slice.value)
-            else:
-                inferred = safe_infer(node.slice)
-            if inferred not in (None, astroid.Uninferable):
-                try:
-                    hash_fn = next(inferred.igetattr("__hash__"))
-                except astroid.InferenceError:
-                    pass
-                else:
-                    if getattr(hash_fn, "value", True) is None:
-                        self.add_message("unhashable-dict-key", node=node.value)
 
         if node.ctx == astroid.Load:
             supported_protocol = supports_getitem
