@@ -960,23 +960,11 @@ class Python3Checker(checkers.BaseChecker):
         self._future_absolute_import = False
 
     def visit_functiondef(self, node):
-        if node.is_method():
-            if node.name in self._unused_magic_methods:
-                method_name = node.name
-                if node.name.startswith("__"):
-                    method_name = node.name[2:-2]
-                self.add_message(method_name + "-method", node=node)
-            elif node.name == "next":
-                # If there is a method named `next` declared, if it is invokable
-                # with zero arguments then it implements the Iterator protocol.
-                # This means if the method is an instance method or a
-                # classmethod 1 argument should cause a failure, if it is a
-                # staticmethod 0 arguments should cause a failure.
-                failing_arg_count = 1
-                if utils.decorated_with(node, [bases.BUILTINS + ".staticmethod"]):
-                    failing_arg_count = 0
-                if len(node.args.args) == failing_arg_count:
-                    self.add_message("next-method-defined", node=node)
+        if node.is_method() and node.name in self._unused_magic_methods:
+            method_name = node.name
+            if node.name.startswith("__"):
+                method_name = node.name[2:-2]
+            self.add_message(method_name + "-method", node=node)
 
     @utils.check_messages("parameter-unpacking")
     def visit_arguments(self, node):
