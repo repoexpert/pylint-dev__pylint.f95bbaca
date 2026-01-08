@@ -1417,7 +1417,6 @@ accessed. Python regular expressions are accepted.",
                 defval is None
                 and not assigned
                 and not has_no_context_keywords_variadic
-                and not overload_function
             ):
                 self.add_message("missing-kwoa", node=node, args=(name, callable_name))
 
