@@ -272,7 +272,7 @@ class SphinxDocstring(Docstring):
         \s+                     # whitespace
 
         (?:                     # optional type declaration
-        ({type}|{container_type})
+        ({type})
         \s+
         )?
 
@@ -280,7 +280,7 @@ class SphinxDocstring(Docstring):
         \s*                     # whitespace
         :                       # final colon
         """.format(
-        type=re_type, container_type=re_simple_container_type
+        type=re_type
     )
     re_param_in_docstring = re.compile(re_param_raw, re.X | re.S)
 
