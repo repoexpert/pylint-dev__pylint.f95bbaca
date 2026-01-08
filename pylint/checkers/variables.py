@@ -736,7 +736,6 @@ class VariablesChecker(BaseChecker):
         "redefined-builtin",
         "undefined-all-variable",
         "invalid-all-object",
-        "unused-variable",
     )
     def leave_module(self, node):
         """leave module: check globals"""
@@ -747,9 +746,6 @@ class VariablesChecker(BaseChecker):
         # attempt to check for __all__ if defined
         if "__all__" in node.locals:
             self._check_all(node, not_consumed)
-
-        # check for unused globals
-        self._check_globals(not_consumed)
 
         # don't check unused imports in __init__ files
         if not self.config.init_import and node.package:
