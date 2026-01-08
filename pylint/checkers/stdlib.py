@@ -42,12 +42,13 @@ from pylint.interfaces import IAstroidChecker
 OPEN_FILES = {"open", "file"}
 UNITTEST_CASE = "unittest.case"
 THREADING_THREAD = "threading.Thread"
-COPY_COPY = "copy.copy"
-OS_ENVIRON = "os._Environ"
 ENV_GETTERS = {"os.getenv"}
 SUBPROCESS_POPEN = "subprocess.Popen"
 SUBPROCESS_RUN = "subprocess.run"
-OPEN_MODULE = "_io"
+if sys.version_info >= (3, 0):
+    OPEN_MODULE = "_io"
+else:
+    OPEN_MODULE = "posix"
 
 
 def _check_mode_str(mode):
@@ -122,13 +123,6 @@ class StdlibChecker(BaseChecker):
             "The warning is emitted when a threading.Thread class "
             "is instantiated without the target function being passed. "
             "By default, the first parameter is the group param, not the target param. ",
-        ),
-        "W1507": (
-            "Using copy.copy(os.environ). Use os.environ.copy() instead. ",
-            "shallow-copy-environ",
-            "os.environ is not a dict object but proxy object, so "
-            "shallow copy has still effects on original object. "
-            "See https://bugs.python.org/issue15373 for reference. ",
         ),
         "E1507": (
             "%s does not support %s type argument",
@@ -280,8 +274,8 @@ class StdlibChecker(BaseChecker):
     }
 
     def _check_bad_thread_instantiation(self, node):
-        if not node.kwargs and not node.keywords and len(node.args) <= 1:
-            self.add_message("bad-thread-instantiation", node=node)
+        if not node.kwargs and node.args:
+            self.add_message('bad-thread-instantiation', node=node)
 
     def _check_for_preexec_fn_in_popen(self, node):
         if node.keywords:
@@ -294,19 +288,11 @@ class StdlibChecker(BaseChecker):
         if "check" not in kwargs:
             self.add_message("subprocess-run-check", node=node)
 
-    def _check_shallow_copy_environ(self, node):
-        arg = utils.get_argument_from_call(node, position=0)
-        for inferred in arg.inferred():
-            if inferred.qname() == OS_ENVIRON:
-                self.add_message("shallow-copy-environ", node=node)
-                break
-
     @utils.check_messages(
         "bad-open-mode",
         "redundant-unittest-assert",
         "deprecated-method",
         "bad-thread-instantiation",
-        "shallow-copy-environ",
         "invalid-envvar-value",
         "invalid-envvar-default",
         "subprocess-popen-preexec-fn",
@@ -330,9 +316,7 @@ class StdlibChecker(BaseChecker):
                         self._check_for_preexec_fn_in_popen(node)
                 elif isinstance(inferred, astroid.FunctionDef):
                     name = inferred.qname()
-                    if name == COPY_COPY:
-                        self._check_shallow_copy_environ(node)
-                    elif name in ENV_GETTERS:
+                    if name in ENV_GETTERS:
                         self._check_env_function(node, inferred)
                     elif name == SUBPROCESS_RUN:
                         self._check_for_check_kw_in_run(node)
