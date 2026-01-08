@@ -639,132 +639,29 @@ class FormatChecker(BaseTokenChecker):
         self.add_message("multiple-statements", node=node)
         self._visited_lines[line] = 2
 
-    def check_line_ending(self, line: str, i: int) -> None:
-        """
-        Check that the final newline is not missing and that there is no trailing whitespace.
-        """
-        if not line.endswith("\n"):
-            self.add_message("missing-final-newline", line=i)
-            return
-        # exclude \f (formfeed) from the rstrip
-        stripped_line = line.rstrip("\t\n\r\v ")
-        if line[len(stripped_line) :] not in ("\n", "\r\n"):
-            self.add_message(
-                "trailing-whitespace", line=i, col_offset=len(stripped_line)
-            )
-
-    def check_line_length(self, line: str, i: int) -> None:
-        """
-        Check that the line length is less than the authorized value
+    def check_lines(self, lines, i):
+        """check lines have
+        - a final newline
+        - no trailing whitespace
+        - less than a maximum number of characters
         """
         max_chars = self.config.max_line_length
         ignore_long_line = self.config.ignore_long_lines
-        line = line.rstrip()
-        if len(line) > max_chars and not ignore_long_line.search(line):
-            self.add_message("line-too-long", line=i, args=(len(line), max_chars))
-
-    @staticmethod
-    def remove_pylint_option_from_lines(options_pattern_obj) -> str:
-        """
-        Remove the `# pylint ...` pattern from lines
-        """
-        lines = options_pattern_obj.string
-        purged_lines = (
-            lines[: options_pattern_obj.start(1)].rstrip()
-            + lines[options_pattern_obj.end(1) :]
-        )
-        return purged_lines
-
-    @staticmethod
-    def is_line_length_check_activated(pylint_pattern_match_object) -> bool:
-        """
-        Return true if the line length check is activated
-        """
-        try:
-            for pragma in parse_pragma(pylint_pattern_match_object.group(2)):
-                if pragma.action == "disable" and "line-too-long" in pragma.messages:
-                    return False
-        except PragmaParserError:
-            # Printing useful information dealing with this error is done in the lint package
-            pass
-        return True
-
-    @staticmethod
-    def specific_splitlines(lines: str) -> List[str]:
-        """
-        Split lines according to universal newlines except those in a specific sets
-        """
-        unsplit_ends = {
-            "\v",
-            "\x0b",
-            "\f",
-            "\x0c",
-            "\x1c",
-            "\x1d",
-            "\x1e",
-            "\x85",
-            "\u2028",
-            "\u2029",
-        }
-        res = []
-        buffer = ""
-        for atomic_line in lines.splitlines(True):
-            if atomic_line[-1] not in unsplit_ends:
-                res.append(buffer + atomic_line)
-                buffer = ""
+        for line in lines.splitlines(True):
+            if not line.endswith('\n'):
+                self.add_message('missing-final-newline', line=i)
             else:
-                buffer += atomic_line
-        return res
+                stripped_line = line.rstrip()
+                if not stripped_line and _EMPTY_LINE in self.config.no_space_check:
+                    # allow empty lines
+                    pass
+                elif line[len(stripped_line):] not in ('\n', '\r\n'):
+                    self.add_message('trailing-whitespace', line=i,
+                                     col_offset=len(stripped_line))
 
-    def check_lines(self, lines: str, lineno: int) -> None:
-        """
-        Check lines have :
-            - a final newline
-            - no trailing whitespace
-            - less than a maximum number of characters
-        """
-        # we're first going to do a rough check whether any lines in this set
-        # go over the line limit. If none of them do, then we don't need to
-        # parse out the pylint options later on and can just assume that these
-        # lines are clean
-
-        # we'll also handle the line ending check here to avoid double-iteration
-        # unless the line lengths are suspect
-
-        max_chars = self.config.max_line_length
-
-        split_lines = self.specific_splitlines(lines)
-
-        for offset, line in enumerate(split_lines):
-            self.check_line_ending(line, lineno + offset)
-
-        # hold onto the initial lineno for later
-        potential_line_length_warning = False
-        for offset, line in enumerate(split_lines):
-            # this check is purposefully simple and doesn't rstrip
-            # since this is running on every line you're checking it's
-            # advantageous to avoid doing a lot of work
-            if len(line) > max_chars:
-                potential_line_length_warning = True
-                break
-
-        # if there were no lines passing the max_chars config, we don't bother
-        # running the full line check (as we've met an even more strict condition)
-        if not potential_line_length_warning:
-            return
-
-        # Line length check may be deactivated through `pylint: disable` comment
-        mobj = OPTION_PO.search(lines)
-        if mobj:
-            if not self.is_line_length_check_activated(mobj):
-                # the line length check is deactivated, we can stop here
-                return
-            # The 'pylint: disable whatever' should not be taken into account for line length count
-            lines = self.remove_pylint_option_from_lines(mobj)
-
-        # here we re-run specific_splitlines since we have filtered out pylint options above
-        for offset, line in enumerate(self.specific_splitlines(lines)):
-            self.check_line_length(line, lineno + offset)
+            if len(line) > max_chars and not ignore_long_line.search(line):
+                self.add_message('line-too-long', line=i, args=(len(line), max_chars))
+            i += 1
 
     def check_indent_level(self, string, expected, line_num):
         """return the indent level of the string"""
