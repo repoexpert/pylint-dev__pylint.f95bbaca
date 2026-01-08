@@ -21,7 +21,6 @@
 
 """check for signs of poor design"""
 
-import re
 from collections import defaultdict
 
 import astroid
@@ -91,7 +90,6 @@ MSGS = {
         "Used when an if statement contains too many boolean expressions.",
     ),
 }
-SPECIAL_OBJ = re.compile("^_{2}[a-z]+_{2}$")
 DATACLASSES_DECORATORS = frozenset({"dataclass", "attrs"})
 DATACLASS_IMPORT = "dataclasses"
 TYPING_NAMEDTUPLE = "typing.NamedTuple"
@@ -316,6 +314,8 @@ class MisdesignChecker(BaseChecker):
         my_methods = sum(
             1 for method in node.mymethods() if not method.name.startswith("_")
         )
+        all_methods = sum(1 for method in node.methods()
+                          if not method.name.startswith('_'))
 
         # Does the class contain less than n public methods ?
         # This checks only the methods defined in the current class,
@@ -333,13 +333,12 @@ class MisdesignChecker(BaseChecker):
 
         # Stop here for exception, metaclass, interface classes and other
         # classes for which we don't need to count the methods.
-        if node.type != "class" or _is_exempt_from_public_methods(node):
+        if node.type != 'class':
             return
 
         # Does the class contain more than n public methods ?
         # This checks all the methods defined by ancestors and
         # by the current class.
-        all_methods = _count_methods_in_class(node)
         if all_methods < self.config.min_public_methods:
             self.add_message(
                 "too-few-public-methods",
