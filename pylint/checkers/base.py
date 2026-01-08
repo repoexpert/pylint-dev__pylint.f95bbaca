@@ -318,36 +318,24 @@ def _is_multi_naming_match(match, node_type, confidence):
     )
 
 
-BUILTIN_PROPERTY = "builtins.property"
+if sys.version_info < (3, 0):
+    PROPERTY_CLASSES = {
+        "__builtin__.property",
+        "abc.abstractproperty",
+    }
+else:
+    PROPERTY_CLASSES = {"builtins.property", "abc.abstractproperty"}
 
 
-def _get_properties(config):
-    """Returns a tuple of property classes and names.
-
-    Property classes are fully qualified, such as 'abc.abstractproperty' and
-    property names are the actual names, such as 'abstract_property'.
-    """
-    property_classes = {BUILTIN_PROPERTY}
-    property_names = set()  # Not returning 'property', it has its own check.
-    if config is not None:
-        property_classes.update(config.property_classes)
-        property_names.update(
-            prop.rsplit(".", 1)[-1] for prop in config.property_classes
-        )
-    return property_classes, property_names
-
-
-def _determine_function_name_type(node: astroid.FunctionDef, config=None):
+def _determine_function_name_type(node):
     """Determine the name type whose regex the a function's name should match.
 
     :param node: A function node.
-    :param config: Configuration from which to pull additional property classes.
-    :type config: :class:`optparse.Values`
+    :type node: :class:`astroid.FunctionDef`
 
     :returns: One of ('function', 'method', 'attr')
     :rtype: str
     """
-    property_classes, property_names = _get_properties(config)
     if not node.is_method():
         return "function"
 
@@ -365,14 +353,10 @@ def _determine_function_name_type(node: astroid.FunctionDef, config=None):
         # or @abc.abstractproperty), the name type is 'attr'.
         if isinstance(decorator, astroid.Name) or (
             isinstance(decorator, astroid.Attribute)
-            and decorator.attrname in property_names
+            and decorator.attrname == "abstractproperty"
         ):
-            inferred = utils.safe_infer(decorator)
-            if (
-                inferred
-                and hasattr(inferred, "qname")
-                and inferred.qname() in property_classes
-            ):
+            infered = utils.safe_infer(decorator)
+            if infered and infered.qname() in PROPERTY_CLASSES:
                 return "attr"
     return "method"
 
