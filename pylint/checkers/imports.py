@@ -423,6 +423,7 @@ class ImportsChecker(BaseChecker):
         self.import_graph = None
         self._imports_stack = []
         self._first_non_import_node = None
+        self.__int_dep_info = self.__ext_dep_info = None
         self._module_pkg = {}  # mapping of modules to the pkg they belong in
         self._allow_any_import_level = set()
         self.reports = (
@@ -463,7 +464,6 @@ class ImportsChecker(BaseChecker):
         self.linter.add_stats(cycles=[])
         self.stats = self.linter.stats
         self.import_graph = collections.defaultdict(set)
-        self._module_pkg = {}  # mapping of modules to the pkg they belong in
         self._excluded_edges = collections.defaultdict(set)
         self._ignored_modules = get_global_option(self, "ignored-modules", default=[])
         # Build a mapping {'module': 'preferred-module'}
@@ -539,8 +539,6 @@ class ImportsChecker(BaseChecker):
         for name, _ in node.names:
             if name != "*":
                 self._add_imported_module(node, "%s.%s" % (imported_module.name, name))
-            else:
-                self._add_imported_module(node, imported_module.name)
 
     @check_messages(*MSGS)
     def leave_module(self, node):
@@ -806,6 +804,15 @@ class ImportsChecker(BaseChecker):
         context_name = node.root().name
         base = os.path.splitext(os.path.basename(module_file))[0]
 
+        # Determine if we have a `from .something import` in a package's
+        # __init__. This means the module will never be able to import
+        # itself using this condition (the level will be bigger or
+        # if the same module is named as the package, it will be different
+        # anyway).
+        if isinstance(node, astroid.ImportFrom):
+            if node.level and node.level > 0 and base == '__init__':
+                return
+
         try:
             importedmodname = modutils.get_module_part(importedmodname, module_file)
         except ImportError:
@@ -815,12 +822,6 @@ class ImportsChecker(BaseChecker):
             self.add_message("import-self", node=node)
 
         elif not modutils.is_standard_module(importedmodname):
-            # if this is not a package __init__ module
-            if base != "__init__" and context_name not in self._module_pkg:
-                # record the module's parent, or the module itself if this is
-                # a top level module, as the package it belongs to
-                self._module_pkg[context_name] = context_name.rsplit(".", 1)[0]
-
             # handle dependencies
             importedmodnames = self.stats["dependencies"].setdefault(
                 importedmodname, set()
@@ -913,33 +914,33 @@ class ImportsChecker(BaseChecker):
         if filename:
             _make_graph(filename, self._internal_dependencies_info(), sect, "internal ")
 
-    def _filter_dependencies_graph(self, internal):
-        """build the internal or the external dependency graph"""
-        graph = collections.defaultdict(set)
-        for importee, importers in self.stats["dependencies"].items():
-            for importer in importers:
-                package = self._module_pkg.get(importer, importer)
-                is_inside = importee.startswith(package)
-                if is_inside and internal or not is_inside and not internal:
-                    graph[importee].add(importer)
-        return graph
-
-    @cached
     def _external_dependencies_info(self):
         """return cached external dependencies information or build and
         cache them
         """
-        return self._filter_dependencies_graph(internal=False)
+        if self.__ext_dep_info is None:
+            package = self.linter.current_name
+            self.__ext_dep_info = result = {}
+            for importee, importers in self.stats['dependencies'].items():
+                if not importee.startswith(package):
+                    result[importee] = importers
+        return self.__ext_dep_info
 
-    @cached
     def _internal_dependencies_info(self):
         """return cached internal dependencies information or build and
         cache them
         """
-        return self._filter_dependencies_graph(internal=True)
+        if self.__int_dep_info is None:
+            package = self.linter.current_name
+            self.__int_dep_info = result = {}
+            for importee, importers in self.stats['dependencies'].items():
+                if importee.startswith(package):
+                    result[importee] = importers
+        return self.__int_dep_info
 
     def _check_wildcard_imports(self, node, imported_module):
-        if node.root().package:
+        root = node.root()
+        if root.package and root.name == "__init__":
             # Skip the check if in __init__.py issue #2026
             return
 
