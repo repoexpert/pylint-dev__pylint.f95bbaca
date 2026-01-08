@@ -1569,12 +1569,10 @@ class BasicChecker(_BasicChecker):
                     # we assume it's a nested "with".
                     self.add_message("confusing-with-statement", node=node)
 
-    def _check_self_assigning_variable(self, node):
+    @utils.check_messages("self-assigning-variable")
+    def visit_assign(self, node):
+
         # Detect assigning to the same variable.
-
-        scope = node.scope()
-        scope_locals = scope.locals
-
         rhs_names = []
         targets = node.targets
         if isinstance(targets[0], astroid.Tuple):
@@ -1601,48 +1599,10 @@ class BasicChecker(_BasicChecker):
                 continue
             if not isinstance(target, astroid.AssignName):
                 continue
-            if isinstance(scope, astroid.ClassDef) and target.name in scope_locals:
-                # Check that the scope is different than a class level, which is usually
-                # a pattern to expose module level attributes as class level ones.
-                continue
             if target.name == lhs_name.name:
                 self.add_message(
                     "self-assigning-variable", args=(target.name,), node=target
                 )
-
-    def _check_redeclared_assign_name(self, targets):
-        dummy_variables_rgx = lint_utils.get_global_option(
-            self, "dummy-variables-rgx", default=None
-        )
-
-        for target in targets:
-            if not isinstance(target, astroid.Tuple):
-                continue
-
-            found_names = []
-            for element in target.elts:
-                if isinstance(element, astroid.Tuple):
-                    self._check_redeclared_assign_name([element])
-                elif isinstance(element, astroid.AssignName) and element.name != "_":
-                    if dummy_variables_rgx and dummy_variables_rgx.match(element.name):
-                        return
-                    found_names.append(element.name)
-
-            names = collections.Counter(found_names)
-            for name, count in names.most_common():
-                if count > 1:
-                    self.add_message(
-                        "redeclared-assigned-name", args=(name,), node=target
-                    )
-
-    @utils.check_messages("self-assigning-variable", "redeclared-assigned-name")
-    def visit_assign(self, node):
-        self._check_self_assigning_variable(node)
-        self._check_redeclared_assign_name(node.targets)
-
-    @utils.check_messages("redeclared-assigned-name")
-    def visit_for(self, node):
-        self._check_redeclared_assign_name([node.target])
 
 
 KNOWN_NAME_TYPES = {
