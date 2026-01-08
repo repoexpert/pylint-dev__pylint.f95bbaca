@@ -498,12 +498,6 @@ class Python3Checker(checkers.BaseChecker):
             "Used when the message attribute is accessed on an Exception.  Use "
             "str(exception) instead.",
         ),
-        "W1646": (
-            "non-text encoding used in str.decode",
-            "invalid-str-codec",
-            "Used when using str.encode or str.decode with a non-text encoding.  Use "
-            "codecs module to handle arbitrary codecs.",
-        ),
         "W1647": (
             "sys.maxint removed in Python 3",
             "sys-max-int",
@@ -637,29 +631,6 @@ class Python3Checker(checkers.BaseChecker):
             "__div__",
             "__idiv__",
             "__rdiv__",
-        ]
-    )
-
-    _invalid_encodings = frozenset(
-        [
-            "base64_codec",
-            "base64",
-            "base_64",
-            "bz2_codec",
-            "bz2",
-            "hex_codec",
-            "hex",
-            "quopri_codec",
-            "quopri",
-            "quotedprintable",
-            "quoted_printable",
-            "uu_codec",
-            "uu",
-            "zlib_codec",
-            "zlib",
-            "zip",
-            "rot13",
-            "rot_13",
         ]
     )
 
@@ -1189,13 +1160,6 @@ class Python3Checker(checkers.BaseChecker):
                 is_str_confidence = self._could_be_string(inferred_types)
                 if is_str_confidence:
                     if (
-                        node.func.attrname in ("encode", "decode")
-                        and len(node.args) >= 1
-                        and node.args[0]
-                    ):
-                        first_arg = node.args[0]
-                        self._validate_encoding(first_arg, node)
-                    if (
                         node.func.attrname == "translate"
                         and self._has_only_n_positional_args(node, 2)
                         and self._is_none(node.args[0])
@@ -1234,18 +1198,6 @@ class Python3Checker(checkers.BaseChecker):
                     if not _in_iterating_context(node):
                         checker = "{}-builtin-not-iterating".format(node.func.name)
                         self.add_message(checker, node=node)
-                elif node.func.name == "open" and node.keywords:
-                    kwargs = node.keywords
-                    for kwarg in kwargs or []:
-                        if kwarg.arg == "encoding":
-                            self._validate_encoding(kwarg.value, node)
-                            break
-
-    def _validate_encoding(self, encoding, node):
-        if isinstance(encoding, astroid.Const):
-            value = encoding.value
-            if value in self._invalid_encodings:
-                self.add_message("invalid-str-codec", node=node)
 
     @utils.check_messages("indexing-exception")
     def visit_subscript(self, node):
