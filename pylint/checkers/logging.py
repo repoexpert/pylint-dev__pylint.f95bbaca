@@ -58,19 +58,6 @@ MSGS = {
         "If logging-not-lazy is disabled then "
         "you can use % formatting as normal.",
     ),
-    "W1203": (
-        "Use %s formatting in logging functions",
-        "logging-fstring-interpolation",
-        "Used when a logging statement has a call form of "
-        '"logging.<logging method>(f"...")".'
-        "Use another type of string formatting instead. "
-        "You can use % formatting but leave interpolation to "
-        "the logging function by passing the parameters as arguments. "
-        "If logging-format-interpolation is disabled then "
-        "you can use str.format. "
-        "If logging-not-lazy is disabled then "
-        "you can use % formatting as normal.",
-    ),
     "E1200": (
         "Unsupported logging format character %r (%#02x) at index %d",
         "logging-unsupported-format",
@@ -267,7 +254,7 @@ class LoggingChecker(checkers.BaseChecker):
             self._check_format_string(node, format_pos)
         elif isinstance(node.args[format_pos], astroid.JoinedStr):
             self.add_message(
-                "logging-fstring-interpolation",
+                "logging-format-interpolation",
                 node=node,
                 args=(self._helper_string(node),),
             )
