@@ -92,8 +92,6 @@ _ACCEPTS_ITERATOR = {
     "dict",
     "filter",
     "reversed",
-    "max",
-    "min",
     "frozenset",
     "OrderedDict",
 }
