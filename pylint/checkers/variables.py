@@ -895,7 +895,6 @@ class VariablesChecker(BaseChecker):
 
         module = frame.root()
         default_message = True
-        locals_ = node.scope().locals
         for name in node.names:
             try:
                 assign_nodes = module.getattr(name)
@@ -903,12 +902,9 @@ class VariablesChecker(BaseChecker):
                 # unassigned global, skip
                 assign_nodes = []
 
-            not_defined_locally_by_import = not any(
-                isinstance(local, astroid.node_classes.Import)
-                for local in locals_.get(name, ())
-            )
-            if not assign_nodes and not_defined_locally_by_import:
-                self.add_message("global-variable-not-assigned", args=name, node=node)
+            if not assign_nodes:
+                self.add_message('global-variable-not-assigned',
+                                 args=name, node=node)
                 default_message = False
                 continue
 
@@ -923,13 +919,12 @@ class VariablesChecker(BaseChecker):
                     # module level assignment
                     break
             else:
-                if not_defined_locally_by_import:
-                    # global undefined at the module scope
-                    self.add_message("global-variable-undefined", args=name, node=node)
-                    default_message = False
+                # global undefined at the module scope
+                self.add_message('global-variable-undefined', args=name, node=node)
+                default_message = False
 
         if default_message:
-            self.add_message("global-statement", node=node)
+            self.add_message('global-statement', node=node)
 
     def visit_assignname(self, node):
         if isinstance(node.assign_type(), astroid.AugAssign):
