@@ -657,18 +657,6 @@ class StringConstantChecker(BaseTokenChecker):
     }
     options = (
         (
-            "check-str-concat-over-line-jumps",
-            {
-                "default": False,
-                "type": "yn",
-                "metavar": "<y_or_n>",
-                "help": "This flag controls whether the "
-                "implicit-str-concat should generate a warning "
-                "on implicit string concatenation in sequences defined over "
-                "several lines.",
-            },
-        ),
-        (
             "check-quote-consistency",
             {
                 "default": False,
@@ -706,15 +694,7 @@ class StringConstantChecker(BaseTokenChecker):
                 # 'token' is the whole un-parsed token; we can look at the start
                 # of it to see whether it's a raw or unicode string etc.
                 self.process_string_token(token, start[0])
-                # We figure the next token, ignoring comments & newlines:
-                j = i + 1
-                while j < len(tokens) and tokens[j].type in (
-                    tokenize.NEWLINE,
-                    tokenize.NL,
-                    tokenize.COMMENT,
-                ):
-                    j += 1
-                next_token = tokens[j] if j < len(tokens) else None
+                next_token = tokens[i + 1] if i + 1 < len(tokens) else None
                 if encoding != "ascii":
                     # We convert `tokenize` character count into a byte count,
                     # to match with astroid `.col_offset`
@@ -724,17 +704,17 @@ class StringConstantChecker(BaseTokenChecker):
         if self.config.check_quote_consistency:
             self.check_for_consistent_string_delimiters(tokens)
 
-    @check_messages("implicit-str-concat")
+    @check_messages(*(MSGS.keys()))
     def visit_list(self, node):
-        self.check_for_concatenated_strings(node.elts, "list")
+        self.check_for_concatenated_strings(node, "list")
 
-    @check_messages("implicit-str-concat")
+    @check_messages(*(MSGS.keys()))
     def visit_set(self, node):
-        self.check_for_concatenated_strings(node.elts, "set")
+        self.check_for_concatenated_strings(node, "set")
 
-    @check_messages("implicit-str-concat")
+    @check_messages(*(MSGS.keys()))
     def visit_tuple(self, node):
-        self.check_for_concatenated_strings(node.elts, "tuple")
+        self.check_for_concatenated_strings(node, "tuple")
 
     def visit_assign(self, node):
         if isinstance(node.value, astroid.Const) and isinstance(node.value.value, str):
@@ -774,8 +754,8 @@ class StringConstantChecker(BaseTokenChecker):
                         "inconsistent-quotes", line=start[0], args=(quote_delimiter,)
                     )
 
-    def check_for_concatenated_strings(self, elements, iterable_type):
-        for elt in elements:
+    def check_for_concatenated_strings(self, iterable_node, iterable_type):
+        for elt in iterable_node.elts:
             if not (isinstance(elt, Const) and elt.pytype() in _AST_NODE_STR_TYPES):
                 continue
             if elt.col_offset < 0:
@@ -788,15 +768,17 @@ class StringConstantChecker(BaseTokenChecker):
             matching_token, next_token = self.string_tokens[
                 (elt.lineno, elt.col_offset)
             ]
-            # We detect string concatenation: the AST Const is the
-            # combination of 2 string tokens
             if matching_token != elt.value and next_token is not None:
-                if next_token.type == tokenize.STRING and (
-                    next_token.start[0] == elt.lineno
-                    or self.config.check_str_concat_over_line_jumps
+                next_token_type, next_token_pos = next_token[0], next_token[2]
+                # We do not warn if string concatenation happens over a newline
+                if (
+                    next_token_type == tokenize.STRING
+                    and next_token_pos[0] == elt.lineno
                 ):
                     self.add_message(
-                        "implicit-str-concat", line=elt.lineno, args=(iterable_type,)
+                        "implicit-str-concat-in-sequence",
+                        line=elt.lineno,
+                        args=(iterable_type,),
                     )
 
     def process_string_token(self, token, start_row):
