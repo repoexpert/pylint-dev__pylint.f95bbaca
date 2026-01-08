@@ -1911,23 +1911,17 @@ class NameChecker(_BasicChecker):
             for args in warnings:
                 self._raise_name_warning(*args)
 
-    @utils.check_messages(
-        "blacklisted-name", "invalid-name", "assign-to-new-keyword", "non-ascii-name"
-    )
+    @utils.check_messages("blacklisted-name", "invalid-name")
     def visit_classdef(self, node):
-        self._check_assign_to_new_keyword_violation(node.name, node)
         self._check_name("class", node.name, node)
-        for attr, anodes in node.instance_attrs.items():
+        for attr, anodes in six.iteritems(node.instance_attrs):
             if not any(node.instance_attr_ancestors(attr)):
                 self._check_name("attr", attr, anodes[0])
 
-    @utils.check_messages(
-        "blacklisted-name", "invalid-name", "assign-to-new-keyword", "non-ascii-name"
-    )
+    @utils.check_messages("blacklisted-name", "invalid-name")
     def visit_functiondef(self, node):
         # Do not emit any warnings if the method is just an implementation
         # of a base class method.
-        self._check_assign_to_new_keyword_violation(node.name, node)
         confidence = interfaces.HIGH
         if node.is_method():
             if utils.overrides_a_method(node.parent.frame(), node.name):
@@ -1956,12 +1950,19 @@ class NameChecker(_BasicChecker):
         for name in node.names:
             self._check_name("const", name, node)
 
-    @utils.check_messages(
-        "blacklisted-name", "invalid-name", "assign-to-new-keyword", "non-ascii-name"
-    )
+    @utils.check_messages("blacklisted-name", "invalid-name")
     def visit_assignname(self, node):
         """check module level assigned names"""
-        self._check_assign_to_new_keyword_violation(node.name, node)
+        keyword_first_version = self._name_became_keyword_in_version(
+            node.name, self.KEYWORD_ONSET
+        )
+        if keyword_first_version is not None:
+            self.add_message(
+                "assign-to-new-keyword",
+                node=node,
+                args=(node.name, keyword_first_version),
+                confidence=interfaces.HIGH,
+            )
         frame = node.frame()
         assign_type = node.assign_type()
         if isinstance(assign_type, astroid.Comprehension):
@@ -2066,18 +2067,6 @@ class NameChecker(_BasicChecker):
 
         if match is None and not _should_exempt_from_invalid_name(node):
             self._raise_name_warning(node, node_type, name, confidence)
-
-    def _check_assign_to_new_keyword_violation(self, name, node):
-        keyword_first_version = self._name_became_keyword_in_version(
-            name, self.KEYWORD_ONSET
-        )
-        if keyword_first_version is not None:
-            self.add_message(
-                "assign-to-new-keyword",
-                node=node,
-                args=(name, keyword_first_version),
-                confidence=interfaces.HIGH,
-            )
 
     @staticmethod
     def _name_became_keyword_in_version(name, rules):
