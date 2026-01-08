@@ -46,10 +46,10 @@
 
 """variables checkers for Python code
 """
-import collections
 import copy
 import itertools
 import os
+import sys
 import re
 from functools import lru_cache
 
@@ -501,87 +501,6 @@ MSGS = {
 }
 
 
-ScopeConsumer = collections.namedtuple(
-    "ScopeConsumer", "to_consume consumed scope_type"
-)
-
-
-class NamesConsumer:
-    """
-    A simple class to handle consumed, to consume and scope type info of node locals
-    """
-
-    def __init__(self, node, scope_type):
-        self._atomic = ScopeConsumer(copy.copy(node.locals), {}, scope_type)
-        self.node = node
-
-    def __repr__(self):
-        msg = "\nto_consume : {:s}\n".format(
-            ", ".join(
-                [
-                    "{}->{}".format(key, val)
-                    for key, val in self._atomic.to_consume.items()
-                ]
-            )
-        )
-        msg += "consumed : {:s}\n".format(
-            ", ".join(
-                [
-                    "{}->{}".format(key, val)
-                    for key, val in self._atomic.consumed.items()
-                ]
-            )
-        )
-        msg += "scope_type : {:s}\n".format(self._atomic.scope_type)
-        return msg
-
-    def __iter__(self):
-        return iter(self._atomic)
-
-    @property
-    def to_consume(self):
-        return self._atomic.to_consume
-
-    @property
-    def consumed(self):
-        return self._atomic.consumed
-
-    @property
-    def scope_type(self):
-        return self._atomic.scope_type
-
-    def mark_as_consumed(self, name, new_node):
-        """
-        Mark the name as consumed and delete it from
-        the to_consume dictionary
-        """
-        self.consumed[name] = new_node
-        del self.to_consume[name]
-
-    def get_next_to_consume(self, node):
-        # Get the definition of `node` from this scope
-        name = node.name
-        parent_node = node.parent
-        found_node = self.to_consume.get(name)
-        if (
-            found_node
-            and isinstance(parent_node, astroid.Assign)
-            and parent_node == found_node[0].parent
-        ):
-            lhs = found_node[0].parent.targets[0]
-            if lhs.name == name:  # this name is defined in this very statement
-                found_node = None
-
-        if (
-            found_node
-            and isinstance(parent_node, astroid.For)
-            and parent_node.iter == node
-            and parent_node.target in found_node
-        ):
-            found_node = None
-        return found_node
-
-
 # pylint: disable=too-many-public-methods
 class VariablesChecker(BaseChecker):
     """checks for
@@ -721,10 +640,10 @@ class VariablesChecker(BaseChecker):
         """visit module : update consumption analysis variable
         checks globals doesn't overrides builtins
         """
-        self._to_consume = [NamesConsumer(node, "module")]
+        self._to_consume = [(copy.copy(node.locals), {}, "module")]
         self._postponed_evaluation_enabled = is_postponed_evaluation_enabled(node)
 
-        for name, stmts in node.locals.items():
+        for name, stmts in six.iteritems(node.locals):
             if utils.is_builtin(name) and not utils.is_inside_except(stmts[0]):
                 if self._should_ignore_redefined_builtin(stmts[0]) or name == "__doc__":
                     continue
@@ -743,7 +662,7 @@ class VariablesChecker(BaseChecker):
         assert len(self._to_consume) == 1
 
         self._check_metaclasses(node)
-        not_consumed = self._to_consume.pop().to_consume
+        not_consumed = self._to_consume.pop()[0]
         # attempt to check for __all__ if defined
         if "__all__" in node.locals:
             self._check_all(node, not_consumed)
@@ -759,7 +678,7 @@ class VariablesChecker(BaseChecker):
 
     def visit_classdef(self, node):
         """visit class: update consumption analysis variable"""
-        self._to_consume.append(NamesConsumer(node, "class"))
+        self._to_consume.append((copy.copy(node.locals), {}, "class"))
 
     def leave_classdef(self, _):
         """leave class: update consumption analysis variable"""
@@ -768,7 +687,7 @@ class VariablesChecker(BaseChecker):
 
     def visit_lambda(self, node):
         """visit lambda: update consumption analysis variable"""
-        self._to_consume.append(NamesConsumer(node, "lambda"))
+        self._to_consume.append((copy.copy(node.locals), {}, "lambda"))
 
     def leave_lambda(self, _):
         """leave lambda: update consumption analysis variable"""
@@ -777,7 +696,7 @@ class VariablesChecker(BaseChecker):
 
     def visit_generatorexp(self, node):
         """visit genexpr: update consumption analysis variable"""
-        self._to_consume.append(NamesConsumer(node, "comprehension"))
+        self._to_consume.append((copy.copy(node.locals), {}, "comprehension"))
 
     def leave_generatorexp(self, _):
         """leave genexpr: update consumption analysis variable"""
@@ -786,7 +705,7 @@ class VariablesChecker(BaseChecker):
 
     def visit_dictcomp(self, node):
         """visit dictcomp: update consumption analysis variable"""
-        self._to_consume.append(NamesConsumer(node, "comprehension"))
+        self._to_consume.append((copy.copy(node.locals), {}, "comprehension"))
 
     def leave_dictcomp(self, _):
         """leave dictcomp: update consumption analysis variable"""
@@ -795,7 +714,7 @@ class VariablesChecker(BaseChecker):
 
     def visit_setcomp(self, node):
         """visit setcomp: update consumption analysis variable"""
-        self._to_consume.append(NamesConsumer(node, "comprehension"))
+        self._to_consume.append((copy.copy(node.locals), {}, "comprehension"))
 
     def leave_setcomp(self, _):
         """leave setcomp: update consumption analysis variable"""
@@ -804,7 +723,7 @@ class VariablesChecker(BaseChecker):
 
     def visit_functiondef(self, node):
         """visit function: update consumption analysis variable and check locals"""
-        self._to_consume.append(NamesConsumer(node, "function"))
+        self._to_consume.append((copy.copy(node.locals), {}, "function"))
         if not (
             self.linter.is_message_enabled("redefined-outer-name")
             or self.linter.is_message_enabled("redefined-builtin")
@@ -854,7 +773,7 @@ class VariablesChecker(BaseChecker):
             for argument_annotation in node.type_comment_args:
                 self._store_type_annotation_node(argument_annotation)
 
-        not_consumed = self._to_consume.pop().to_consume
+        not_consumed = self._to_consume.pop()[0]
         if not (
             self.linter.is_message_enabled("unused-variable")
             or self.linter.is_message_enabled("possibly-unused-variable")
@@ -958,35 +877,35 @@ class VariablesChecker(BaseChecker):
         )
 
         # iterates through parent scopes, from the inner to the outer
-        base_scope_type = self._to_consume[start_index].scope_type
+        base_scope_type = self._to_consume[start_index][-1]
         # pylint: disable=too-many-nested-blocks; refactoring this block is a pain.
         for i in range(start_index, -1, -1):
-            current_consumer = self._to_consume[i]
+            to_consume, consumed, scope_type = self._to_consume[i]
 
             # The list of base classes in the class definition is not part
             # of the class body.
-            # If the current scope is a class scope but it's not the inner
+            # if the current scope is a class scope but it's not the inner
             # scope, ignore it. This prevents to access this scope instead of
             # the globals one in function members when there are some common
             # names.
-            if current_consumer.scope_type == "class" and (
-                utils.is_ancestor_name(current_consumer.node, node)
-                or (i != start_index and self._ignore_class_scope(node))
+            if scope_type == "class" and i != start_index and not (
+                base_scope_type == "comprehension" and i == start_index - 1
             ):
-                continue
+                if self._ignore_class_scope(node, name, frame):
+                    continue
 
             # if the name node is used as a function default argument's value or as
             # a decorator, then start from the parent frame of the function instead
             # of the function frame - and thus open an inner class scope
             if (
-                current_consumer.scope_type == "function"
-                and self._defined_in_function_definition(node, current_consumer.node)
+                scope_type == "function"
+                and self._defined_in_function_definition(node, self._to_consume[i][0].node)
             ):
                 # ignore function scope if is an annotation/default/decorator, as not in the body
                 continue
 
-            if current_consumer.scope_type == "lambda" and utils.is_default_argument(
-                node, current_consumer.node
+            if scope_type == "lambda" and utils.is_default_argument(
+                node, self._to_consume[i][0].node
             ):
                 continue
 
@@ -994,21 +913,18 @@ class VariablesChecker(BaseChecker):
             # variable used outside the loop
             # avoid the case where there are homonyms inside function scope and
             # comprehension current scope (avoid bug #1731)
-            if name in current_consumer.consumed and not (
-                current_consumer.scope_type == "comprehension"
-                and self._has_homonym_in_upper_function_scope(node, i)
-            ):
-                defnode = utils.assign_parent(current_consumer.consumed[name][0])
+            if name in consumed:
+                defnode = utils.assign_parent(consumed[name][0])
                 self._check_late_binding_closure(node, defnode)
                 self._loopvar_name(node, name)
                 break
 
-            found_node = current_consumer.get_next_to_consume(node)
+            found_node = self._next_to_consume(node, name, to_consume)
             if found_node is None:
                 continue
 
             # checks for use before assignment
-            defnode = utils.assign_parent(current_consumer.to_consume[name][0])
+            defnode = utils.assign_parent(to_consume[name][0])
 
             if (
                 undefined_variable_is_enabled or used_before_assignment_is_enabled
@@ -1137,10 +1053,11 @@ class VariablesChecker(BaseChecker):
                                 self.add_message(
                                     "undefined-variable", args=name, node=node
                                 )
-                        elif current_consumer.scope_type == "lambda":
+                        elif scope_type == "lambda":
                             self.add_message("undefined-variable", node=node, args=name)
 
-            current_consumer.mark_as_consumed(name, found_node)
+            consumed[name] = found_node
+            del to_consume[name]
             # check it's not a loop variable used outside the loop
             self._loopvar_name(node, name)
             break
@@ -1222,7 +1139,7 @@ class VariablesChecker(BaseChecker):
     # listcomp have now also their scope
     def visit_listcomp(self, node):
         """visit dictcomp: update consumption analysis variable"""
-        self._to_consume.append(NamesConsumer(node, "comprehension"))
+        self._to_consume.append((copy.copy(node.locals), {}, "comprehension"))
 
     def leave_listcomp(self, _):
         """leave dictcomp: update consumption analysis variable"""
@@ -1274,33 +1191,18 @@ class VariablesChecker(BaseChecker):
         return in_annotation_or_default_or_decorator
 
     @staticmethod
-    def _in_lambda_or_comprehension_body(
-        node: astroid.node_classes.NodeNG, frame: astroid.node_classes.NodeNG
-    ) -> bool:
-        """return True if node within a lambda/comprehension body (or similar) and thus should not have access to class attributes in frame"""
-        child = node
-        parent = node.parent
-        while parent is not None:
-            if parent is frame:
-                return False
-            if isinstance(parent, astroid.Lambda) and not child is parent.args:
-                # Body of lambda should not have access to class attributes.
-                return True
-            if (
-                isinstance(parent, astroid.node_classes.Comprehension)
-                and not child is parent.iter
-            ):
-                # Only iter of list/set/dict/generator comprehension should have access.
-                return True
-            if isinstance(parent, astroid.scoped_nodes.ComprehensionScope) and not (
-                parent.generators and child is parent.generators[0]
-            ):
-                # Body of list/set/dict/generator comprehension should not have access to class attributes.
-                # Furthermore, only the first generator (if multiple) in comprehension should have access.
-                return True
-            child = parent
-            parent = parent.parent
-        return False
+    def _next_to_consume(node, name, to_consume):
+        # mark the name as consumed if it's defined in this scope
+        found_node = to_consume.get(name)
+        if (
+            found_node
+            and isinstance(node.parent, astroid.Assign)
+            and node.parent == found_node[0].parent
+        ):
+            lhs = found_node[0].parent.targets[0]
+            if lhs.name == name:  # this name is defined in this very statement
+                found_node = None
+        return found_node
 
     @staticmethod
     def _is_variable_violation(
@@ -1434,15 +1336,7 @@ class VariablesChecker(BaseChecker):
 
         return maybee0601, annotation_return, use_outer_definition
 
-    def _ignore_class_scope(self, node):
-        """
-        Return True if the node is in a local class scope, as an assignment.
-
-        :param node: Node considered
-        :type node: astroid.Node
-        :return: True if the node is in a local class scope, as an assignment. False otherwise.
-        :rtype: bool
-        """
+    def _ignore_class_scope(self, node, name, frame):
         # Detect if we are in a local class scope, as an assignment.
         # For example, the following is fair game.
         #
@@ -1458,28 +1352,14 @@ class VariablesChecker(BaseChecker):
         #    tp = 2
         #    def func(self, arg=tp):
         #        ...
-        # class C:
-        #    class Tp:
-        #        pass
-        #    class D(Tp):
-        #        ...
 
-        name = node.name
-        frame = node.statement().scope()
-        in_annotation_or_default_or_decorator = self._defined_in_function_definition(
-            node, frame
-        )
-        in_ancestor_list = utils.is_ancestor_name(frame, node)
-        if in_annotation_or_default_or_decorator or in_ancestor_list:
+        in_annotation_or_default = self._defined_in_function_definition(node, frame)
+        if in_annotation_or_default:
             frame_locals = frame.parent.scope().locals
         else:
             frame_locals = frame.locals
         return not (
-            (
-                isinstance(frame, astroid.ClassDef)
-                or in_annotation_or_default_or_decorator
-            )
-            and not self._in_lambda_or_comprehension_body(node, frame)
+            (isinstance(frame, astroid.ClassDef) or in_annotation_or_default)
             and name in frame_locals
         )
 
