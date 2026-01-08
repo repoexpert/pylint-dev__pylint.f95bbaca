@@ -52,7 +52,6 @@ Some parts of the process_token method is based from The Tab Nanny std module.
 
 import tokenize
 from functools import reduce  # pylint: disable=redefined-builtin
-from tokenize import TokenInfo
 from typing import List
 
 from astroid import nodes
@@ -352,9 +351,9 @@ class FormatChecker(BaseTokenChecker):
         self.check_lines(line, line_num)
 
     def process_module(self, _module):
-        pass
+        self._keywords_with_parens = set()
 
-    def _check_keyword_parentheses(self, tokens: List[TokenInfo], start: int) -> None:
+    def _check_keyword_parentheses(self, tokens, start):
         """Check that there are not unnecessary parens after a keyword.
 
         Parens are unnecessary if there is exactly one balanced outer pair on a
@@ -366,45 +365,30 @@ class FormatChecker(BaseTokenChecker):
         start: int; the position of the keyword in the token list.
         """
         # If the next token is not a paren, we're fine.
-        if self._bracket_stack[-1] == ":" and tokens[start].string == "for":
+        if self._bracket_stack[-1] == ":" and tokens[start][1] == "for":
             self._bracket_stack.pop()
-        if tokens[start + 1].string != "(":
+        if tokens[start + 1][1] != "(":
             return
         found_and_or = False
-        contains_walrus_operator = False
-        walrus_operator_depth = 0
         depth = 0
-        keyword_token = str(tokens[start].string)
-        line_num = tokens[start].start[0]
+        keyword_token = str(tokens[start][1])
+        line_num = tokens[start][2][0]
         for i in range(start, len(tokens) - 1):
             token = tokens[i]
-
             # If we hit a newline, then assume any parens were for continuation.
-            if token.type == tokenize.NL:
+            if token[0] == tokenize.NL:
                 return
-            # Since the walrus operator doesn't exist below python3.8, the tokenizer
-            # generates independent tokens
-            if (
-                token.string == ":="  # <-- python3.8+ path
-                or token.string + tokens[i + 1].string == ":="
-            ):
-                contains_walrus_operator = True
-                walrus_operator_depth = depth
-            if token.string == "(":
+            if token[1] == "(":
                 depth += 1
-            elif token.string == ")":
+            elif token[1] == ")":
                 depth -= 1
                 if depth:
                     continue
                 # ')' can't happen after if (foo), since it would be a syntax error.
-                if tokens[i + 1].string in (":", ")", "]", "}", "in") or tokens[
-                    i + 1
-                ].type in (tokenize.NEWLINE, tokenize.ENDMARKER, tokenize.COMMENT):
+                if tokens[i + 1][1] in (":", ")", "]", "}", "in") or tokens[i + 1][
+                    0
+                ] in (tokenize.NEWLINE, tokenize.ENDMARKER, tokenize.COMMENT):
                     # The empty tuple () is always accepted.
-                    if contains_walrus_operator and walrus_operator_depth - 1 == depth:
-                        # Reset variable for possible following expressions
-                        contains_walrus_operator = False
-                        continue
                     if i == start + 2:
                         return
                     if keyword_token == "not":
@@ -416,10 +400,11 @@ class FormatChecker(BaseTokenChecker):
                         self.add_message(
                             "superfluous-parens", line=line_num, args=keyword_token
                         )
-                    elif not found_and_or:
-                        self.add_message(
-                            "superfluous-parens", line=line_num, args=keyword_token
-                        )
+                    elif keyword_token not in self._keywords_with_parens:
+                        if not found_and_or:
+                            self.add_message(
+                                "superfluous-parens", line=line_num, args=keyword_token
+                            )
                 return
             elif depth == 1:
                 # This is a tuple, which is always acceptable.
