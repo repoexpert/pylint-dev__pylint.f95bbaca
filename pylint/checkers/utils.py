@@ -927,26 +927,18 @@ def get_exception_handlers(
         list: the collection of handlers that are handling the exception or None.
 
     """
-    context = find_try_except_wrapper_node(node)
-    if isinstance(context, astroid.TryExcept):
-        return [
-            handler for handler in context.handlers if error_of_type(handler, exception)
-        ]
-    return []
+    current = node
+    ignores = (astroid.ExceptHandler, astroid.TryExcept)
+    while current and not isinstance(current.parent, ignores):
+        current = current.parent
 
-
-def is_node_inside_try_except(node: astroid.Raise) -> bool:
-    """Check if the node is directly under a Try/Except statement.
-    (but not under an ExceptHandler!)
-
-    Args:
-        node (astroid.Raise): the node raising the exception.
-
-    Returns:
-        bool: True if the node is inside a try/except statement, False otherwise.
-    """
-    context = find_try_except_wrapper_node(node)
-    return isinstance(context, astroid.TryExcept)
+    if current and isinstance(current.parent, astroid.TryExcept):
+        return (
+            _handler
+            for _handler in current.parent.handlers
+            if error_of_type(_handler, exception)
+        )
+    return None
 
 
 def node_ignores_exception(
