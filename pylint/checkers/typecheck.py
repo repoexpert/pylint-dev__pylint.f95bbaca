@@ -56,7 +56,6 @@ import operator
 import re
 import shlex
 import sys
-import types
 from collections import deque
 from collections.abc import Sequence
 from functools import singledispatch
@@ -104,15 +103,6 @@ def _unflatten(iterable):
         elif elem and not index:
             # We're interested only in the first element.
             yield elem
-
-
-def _flatten_container(iterable):
-    # Flatten nested containers into a single iterable
-    for item in iterable:
-        if isinstance(item, (list, tuple, types.GeneratorType)):
-            yield from _flatten_container(item)
-        else:
-            yield item
 
 
 def _is_owner_ignored(owner, attrname, ignored_classes, ignored_modules):
@@ -1584,16 +1574,8 @@ accessed. Python regular expressions are accepted.",
                 # manager and give up, otherwise emit not-context-manager.
                 # See the test file for not_context_manager for a couple
                 # of self explaining tests.
-
-                # Retrieve node from all previusly visited nodes in the the inference history
-                context_path_names = filter(None, _unflatten(context.path))
-                inferred_paths = _flatten_container(
-                    safe_infer(path) for path in context_path_names
-                )
-                for inferred_path in inferred_paths:
-                    if not inferred_path:
-                        continue
-                    scope = inferred_path.scope()
+                for path in filter(None, _unflatten(context.path)):
+                    scope = path.scope()
                     if not isinstance(scope, astroid.FunctionDef):
                         continue
                     if decorated_with(scope, self.config.contextmanager_decorators):
