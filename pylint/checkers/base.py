@@ -861,13 +861,7 @@ class BasicErrorChecker(_BasicChecker):
     def _check_redefinition(self, redeftype, node):
         """check for redefinition of a function / method / class name"""
         parent_frame = node.parent.frame()
-
-        # Ignore function stubs created for type information
-        redefinitions = parent_frame.locals[node.name]
-        defined_self = next(
-            (local for local in redefinitions if not utils.is_overload_stub(local)),
-            node,
-        )
+        defined_self = parent_frame[node.name]
         if defined_self is not node and not astroid.are_exclusive(node, defined_self):
             # Additional checks for methods which are not considered
             # redefined, since they are already part of the base API.
@@ -875,10 +869,6 @@ class BasicErrorChecker(_BasicChecker):
                 isinstance(parent_frame, astroid.ClassDef)
                 and node.name in REDEFINABLE_METHODS
             ):
-                return
-
-            # Skip typing.overload() functions.
-            if utils.is_overload_stub(node):
                 return
 
             # Exempt functions redefined on a condition.
