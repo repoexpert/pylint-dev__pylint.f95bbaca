@@ -1,11 +1,18 @@
 # Licensed under the GPL: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 # For details: https://github.com/PyCQA/pylint/blob/master/COPYING
 
-import sys
+import re
 
-from astroid.__pkginfo__ import version as astroid_version
-
-from pylint.__pkginfo__ import version as pylint_version
+# Allow stopping after the first semicolon/hash encountered,
+# so that an option can be continued with the reasons
+# for why it is being disabled.
+# For example:
+#
+# pylint: disable=some-message; reason
+# pylint: disable=some-message  # reason
+#
+OPTION_RGX = re.compile(r"\s*#\s*pylint:\s*disable=(.*)")
+OPTION_VALUE_RGX = re.compile(r"([^\s;#]+)")
 
 PY_EXTS = (".py", ".pyc", ".pyo", ".pyw", ".so", ".dll")
 
@@ -38,10 +45,3 @@ MAIN_CHECKER_NAME = "master"
 class WarningScope:
     LINE = "line-based-msg"
     NODE = "node-based-msg"
-
-
-full_version = "pylint %s\nastroid %s\nPython %s" % (
-    pylint_version,
-    astroid_version,
-    sys.version,
-)
