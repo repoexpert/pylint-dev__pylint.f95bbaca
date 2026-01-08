@@ -679,19 +679,16 @@ def get_argument_from_call(
     raise NoSuchArgumentError
 
 
-def inherit_from_std_ex(node: astroid.node_classes.NodeNG) -> bool:
+def inherit_from_std_ex(node):
     """
     Return true if the given class node is subclass of
     exceptions.Exception.
     """
-    ancestors = node.ancestors() if hasattr(node, "ancestors") else []
-    for ancestor in itertools.chain([node], ancestors):
-        if (
-            ancestor.name in ("Exception", "BaseException")
-            and ancestor.root().name == EXCEPTIONS_MODULE
-        ):
-            return True
-    return False
+    if node.name in ('Exception', 'BaseException') \
+            and node.root().name == EXCEPTIONS_MODULE:
+        return True
+    return any(inherit_from_std_ex(parent)
+               for parent in node.ancestors(recurs=True))
 
 
 def error_of_type(handler: astroid.ExceptHandler, error_type) -> bool:
