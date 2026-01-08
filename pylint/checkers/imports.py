@@ -406,15 +406,6 @@ class ImportsChecker(BaseChecker):
                 "positives when analysed.",
             },
         ),
-        (
-            "allow-wildcard-with-all",
-            {
-                "default": False,
-                "type": "yn",
-                "metavar": "<y_or_n>",
-                "help": "Allow wildcard imports from modules that define __all__.",
-            },
-        ),
     )
 
     def __init__(self, linter=None):
@@ -502,45 +493,44 @@ class ImportsChecker(BaseChecker):
         for name in names:
             self._check_deprecated_module(node, name)
             self._check_preferred_module(node, name)
-            imported_module = self._get_imported_module(node, name)
+            importedmodnode = self._get_imported_module(node, name)
             if isinstance(node.parent, astroid.Module):
                 # Allow imports nested
                 self._check_position(node)
             if isinstance(node.scope(), astroid.Module):
-                self._record_import(node, imported_module)
+                self._record_import(node, importedmodnode)
 
-            if imported_module is None:
+            if importedmodnode is None:
                 continue
 
-            self._add_imported_module(node, imported_module.name)
+            self._add_imported_module(node, importedmodnode.name)
 
     @check_messages(*MSGS)
     def visit_importfrom(self, node):
         """triggered when a from statement is seen"""
         basename = node.modname
-        imported_module = self._get_imported_module(node, basename)
-
         self._check_import_as_rename(node)
         self._check_misplaced_future(node)
         self._check_deprecated_module(node, basename)
         self._check_preferred_module(node, basename)
-        self._check_wildcard_imports(node, imported_module)
+        self._check_wildcard_imports(node)
         self._check_same_line_imports(node)
         self._check_reimport(node, basename=basename, level=node.level)
         self._check_toplevel(node)
 
+        importedmodnode = self._get_imported_module(node, basename)
         if isinstance(node.parent, astroid.Module):
             # Allow imports nested
             self._check_position(node)
         if isinstance(node.scope(), astroid.Module):
-            self._record_import(node, imported_module)
-        if imported_module is None:
+            self._record_import(node, importedmodnode)
+        if importedmodnode is None:
             return
         for name, _ in node.names:
             if name != "*":
-                self._add_imported_module(node, "%s.%s" % (imported_module.name, name))
+                self._add_imported_module(node, "%s.%s" % (importedmodnode.name, name))
             else:
-                self._add_imported_module(node, imported_module.name)
+                self._add_imported_module(node, importedmodnode.name)
 
     @check_messages(*MSGS)
     def leave_module(self, node):
@@ -938,22 +928,14 @@ class ImportsChecker(BaseChecker):
         """
         return self._filter_dependencies_graph(internal=True)
 
-    def _check_wildcard_imports(self, node, imported_module):
+    def _check_wildcard_imports(self, node):
         if node.root().package:
             # Skip the check if in __init__.py issue #2026
             return
 
-        wildcard_import_is_allowed = self._wildcard_import_is_allowed(imported_module)
         for name, _ in node.names:
-            if name == "*" and not wildcard_import_is_allowed:
+            if name == "*":
                 self.add_message("wildcard-import", args=node.modname, node=node)
-
-    def _wildcard_import_is_allowed(self, imported_module):
-        return (
-            self.config.allow_wildcard_with_all
-            and imported_module is not None
-            and "__all__" in imported_module.locals
-        )
 
     def _check_toplevel(self, node):
         """Check whether the import is made outside the module toplevel."""
