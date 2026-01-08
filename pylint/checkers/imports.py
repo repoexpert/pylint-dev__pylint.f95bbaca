@@ -273,12 +273,6 @@ MSGS = {
         "wrong-import-position",
         "Used when code and imports are mixed",
     ),
-    "C0414": (
-        "Import alias does not rename original package",
-        "useless-import-alias",
-        "Used when an import alias is same as original package."
-        "e.g using import numpy as numpy instead of import numpy as np",
-    ),
     "C0415": (
         "Import outside toplevel (%s)",
         "import-outside-toplevel",
@@ -492,7 +486,6 @@ class ImportsChecker(BaseChecker):
     def visit_import(self, node):
         """triggered when an import statement is seen"""
         self._check_reimport(node)
-        self._check_import_as_rename(node)
         self._check_toplevel(node)
 
         names = [name for name, _ in node.names]
@@ -520,7 +513,6 @@ class ImportsChecker(BaseChecker):
         basename = node.modname
         imported_module = self._get_imported_module(node, basename)
 
-        self._check_import_as_rename(node)
         self._check_misplaced_future(node)
         self._check_deprecated_module(node, basename)
         self._check_preferred_module(node, basename)
@@ -847,23 +839,6 @@ class ImportsChecker(BaseChecker):
                 node=node,
                 args=(self.preferred_modules[mod_path], mod_path),
             )
-
-    def _check_import_as_rename(self, node):
-        names = node.names
-        for name in names:
-            if not all(name):
-                return
-
-            real_name = name[0]
-            splitted_packages = real_name.rsplit(".")
-            real_name = splitted_packages[-1]
-            imported_name = name[1]
-            # consider only following cases
-            # import x as x
-            # and ignore following
-            # import x.y.z as z
-            if real_name == imported_name and len(splitted_packages) == 1:
-                self.add_message("useless-import-alias", node=node)
 
     def _check_reimport(self, node, basename=None, level=None):
         """check if the import is necessary (i.e. not already done)"""
