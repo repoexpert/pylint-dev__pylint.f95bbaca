@@ -2,13 +2,34 @@
 
 # Licensed under the GPL: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 # For details: https://github.com/PyCQA/pylint/blob/master/COPYING
-from typing import List
+from typing import Optional
 
 import astroid
-from astroid import DictComp, GeneratorExp, ListComp, SetComp
 
 from pylint import checkers, interfaces
 from pylint.checkers import utils
+
+
+def _is_call_of_name(node: astroid.node_classes.NodeNG, name: str) -> bool:
+    """Checks if node is a function call with the given name"""
+    return (
+        isinstance(node, astroid.Call)
+        and isinstance(node.func, astroid.Name)
+        and node.func.name == name
+    )
+
+
+def _is_test_condition(
+    node: astroid.node_classes.NodeNG,
+    parent: Optional[astroid.node_classes.NodeNG] = None,
+) -> bool:
+    """Returns true if the given node is being tested for truthiness"""
+    parent = parent or node.parent
+    if isinstance(parent, (astroid.While, astroid.If, astroid.IfExp, astroid.Assert)):
+        return node is parent.test or parent.test.parent_of(node)
+    if isinstance(parent, astroid.Comprehension):
+        return node in parent.ifs
+    return _is_call_of_name(parent, "bool") and parent.parent_of(node)
 
 
 class LenChecker(checkers.BaseChecker):
@@ -58,41 +79,17 @@ class LenChecker(checkers.BaseChecker):
         # a len(S) call is used inside a test condition
         # could be if, while, assert or if expression statement
         # e.g. `if len(S):`
-        if not utils.is_call_of_name(node, "len"):
-            return
-        # the len() call could also be nested together with other
-        # boolean operations, e.g. `if z or len(x):`
-        parent = node.parent
-        while isinstance(parent, astroid.BoolOp):
-            parent = parent.parent
-        # we're finally out of any nested boolean operations so check if
-        # this len() call is part of a test condition
-        if not utils.is_test_condition(node, parent):
-            return
-        len_arg = node.args[0]
-        generator_or_comprehension = (ListComp, SetComp, DictComp, GeneratorExp)
-        if isinstance(len_arg, generator_or_comprehension):
-            # The node is a generator or comprehension as in len([x for x in ...])
-            self.add_message("len-as-condition", node=node)
-            return
-        instance = next(len_arg.infer())
-        mother_classes = self.base_classes_of_node(instance)
-        affected_by_pep8 = any(
-            t in mother_classes for t in ["str", "tuple", "list", "set"]
-        )
-        if "range" in mother_classes or (
-            affected_by_pep8 and not self.instance_has_bool(instance)
-        ):
-            self.add_message("len-as-condition", node=node)
+        if _is_call_of_name(node, "len"):
+            # the len() call could also be nested together with other
+            # boolean operations, e.g. `if z or len(x):`
+            parent = node.parent
+            while isinstance(parent, astroid.BoolOp):
+                parent = parent.parent
 
-    @staticmethod
-    def instance_has_bool(class_def: astroid.ClassDef) -> bool:
-        try:
-            class_def.getattr("__bool__")
-            return True
-        except astroid.AttributeInferenceError:
-            ...
-        return False
+            # we're finally out of any nested boolean operations so check if
+            # this len() call is part of a test condition
+            if _is_test_condition(node, parent):
+                self.add_message("len-as-condition", node=node)
 
     @utils.check_messages("len-as-condition")
     def visit_unaryop(self, node):
@@ -102,14 +99,6 @@ class LenChecker(checkers.BaseChecker):
         if (
             isinstance(node, astroid.UnaryOp)
             and node.op == "not"
-            and utils.is_call_of_name(node.operand, "len")
+            and _is_call_of_name(node.operand, "len")
         ):
             self.add_message("len-as-condition", node=node)
-
-    @staticmethod
-    def base_classes_of_node(instance: astroid.nodes.ClassDef) -> List[astroid.Name]:
-        """Return all the classes names that a ClassDef inherit from including 'object'."""
-        try:
-            return [instance.name] + [x.name for x in instance.ancestors()]
-        except TypeError:
-            return [instance.name]
