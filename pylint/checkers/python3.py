@@ -634,8 +634,6 @@ class Python3Checker(checkers.BaseChecker):
             "__hex__",
             "__nonzero__",
             "__cmp__",
-            "__div__",
-            "__idiv__",
             "__rdiv__",
         ]
     )
