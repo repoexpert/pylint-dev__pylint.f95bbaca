@@ -162,14 +162,6 @@ def _in_iterating_context(node):
     return False
 
 
-def _is_conditional_import(node):
-    """Checks if an import node is in the context of a conditional."""
-    parent = node.parent
-    return isinstance(
-        parent, (astroid.TryExcept, astroid.ExceptHandler, astroid.If, astroid.IfExp)
-    )
-
-
 Branch = namedtuple("Branch", ["node", "is_py2_only"])
 
 
@@ -508,11 +500,6 @@ class Python3Checker(checkers.BaseChecker):
             "sys.maxint removed in Python 3",
             "sys-max-int",
             "Used when accessing sys.maxint.  Use sys.maxsize instead.",
-        ),
-        "W1648": (
-            "Module moved in Python 3",
-            "bad-python3-import",
-            "Used when importing a module that no longer exists in Python 3.",
         ),
         "W1649": (
             "Accessing a deprecated function on the string module",
@@ -1053,27 +1040,19 @@ class Python3Checker(checkers.BaseChecker):
                     self._future_division = True
                 elif name == "absolute_import":
                     self._future_absolute_import = True
-        else:
-            if not self._future_absolute_import:
-                if self.linter.is_message_enabled("no-absolute-import"):
-                    self.add_message("no-absolute-import", node=node)
-                    self._future_absolute_import = True
-            if not _is_conditional_import(node) and not node.level:
-                self._warn_if_deprecated(node, node.modname, {x[0] for x in node.names})
+        elif not self._future_absolute_import:
+            if self.linter.is_message_enabled("no-absolute-import"):
+                self.add_message("no-absolute-import", node=node)
 
         if node.names[0][0] == "*":
             if self.linter.is_message_enabled("import-star-module-level"):
                 if not isinstance(node.scope(), astroid.Module):
                     self.add_message("import-star-module-level", node=node)
 
+    @utils.check_messages('no-absolute-import')
     def visit_import(self, node):
         if not self._future_absolute_import:
-            if self.linter.is_message_enabled("no-absolute-import"):
-                self.add_message("no-absolute-import", node=node)
-                self._future_absolute_import = True
-        if not _is_conditional_import(node):
-            for name, _ in node.names:
-                self._warn_if_deprecated(node, name, None)
+            self.add_message('no-absolute-import', node=node)
 
     @utils.check_messages("metaclass-assignment")
     def visit_classdef(self, node):
