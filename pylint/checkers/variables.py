@@ -1004,7 +1004,9 @@ class VariablesChecker(BaseChecker):
                 break
 
             found_node = current_consumer.get_next_to_consume(node)
-            if found_node is None:
+            if found_node:
+                current_consumer.consumed[name] = found_node
+            else:
                 continue
 
             # checks for use before assignment
@@ -1054,7 +1056,6 @@ class VariablesChecker(BaseChecker):
                 (
                     maybee0601,
                     annotation_return,
-                    use_outer_definition,
                 ) = self._is_variable_violation(
                     node,
                     name,
@@ -1066,9 +1067,6 @@ class VariablesChecker(BaseChecker):
                     base_scope_type,
                     recursive_klass,
                 )
-
-                if use_outer_definition:
-                    continue
 
                 if (
                     maybee0601
@@ -1140,7 +1138,7 @@ class VariablesChecker(BaseChecker):
                         elif current_consumer.scope_type == "lambda":
                             self.add_message("undefined-variable", node=node, args=name)
 
-            current_consumer.mark_as_consumed(name, found_node)
+            del current_consumer.to_consume[name]
             # check it's not a loop variable used outside the loop
             self._loopvar_name(node, name)
             break
@@ -1321,7 +1319,6 @@ class VariablesChecker(BaseChecker):
         # base_scope_type: local scope type
         maybee0601 = True
         annotation_return = False
-        use_outer_definition = False
         if frame is not defframe:
             maybee0601 = _detect_global_scope(node, frame, defframe)
         elif defframe.parent is None:
@@ -1341,9 +1338,6 @@ class VariablesChecker(BaseChecker):
             ) and _assigned_locally(node)
             if not forbid_lookup and defframe.root().lookup(name)[1]:
                 maybee0601 = False
-                use_outer_definition = stmt == defstmt and not isinstance(
-                    defnode, astroid.node_classes.Comprehension
-                )
             # check if we have a nonlocal
             elif name in defframe.locals:
                 maybee0601 = not any(
@@ -1432,7 +1426,7 @@ class VariablesChecker(BaseChecker):
                     if not used_in_branch and not defined_in_or_else:
                         maybee0601 = True
 
-        return maybee0601, annotation_return, use_outer_definition
+        return maybee0601, annotation_return
 
     def _ignore_class_scope(self, node):
         """
