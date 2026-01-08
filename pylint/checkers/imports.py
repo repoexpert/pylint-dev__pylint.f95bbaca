@@ -279,12 +279,6 @@ MSGS = {
         "Used when an import alias is same as original package."
         "e.g using import numpy as numpy instead of import numpy as np",
     ),
-    "C0415": (
-        "Import outside toplevel (%s)",
-        "import-outside-toplevel",
-        "Used when an import statement is used anywhere other than the module "
-        "toplevel. Move this import to the top of the file.",
-    ),
 }
 
 
@@ -379,18 +373,6 @@ class ImportsChecker(BaseChecker):
                 "metavar": "<modules>",
                 "help": "Force import order to recognize a module as part of "
                 "a third party library.",
-            },
-        ),
-        (
-            "allow-any-import-level",
-            {
-                "default": (),
-                "type": "csv",
-                "metavar": "<modules>",
-                "help": (
-                    "List of modules that can be imported at any level, not just "
-                    "the top level one."
-                ),
             },
         ),
         (
@@ -493,7 +475,6 @@ class ImportsChecker(BaseChecker):
         """triggered when an import statement is seen"""
         self._check_reimport(node)
         self._check_import_as_rename(node)
-        self._check_toplevel(node)
 
         names = [name for name, _ in node.names]
         if len(names) >= 2:
@@ -954,30 +935,6 @@ class ImportsChecker(BaseChecker):
             and imported_module is not None
             and "__all__" in imported_module.locals
         )
-
-    def _check_toplevel(self, node):
-        """Check whether the import is made outside the module toplevel."""
-        # If the scope of the import is a module, then obviously it is
-        # not outside the module toplevel.
-        if isinstance(node.scope(), astroid.Module):
-            return
-
-        module_names = [
-            "{}.{}".format(node.modname, name[0])
-            if isinstance(node, astroid.ImportFrom)
-            else name[0]
-            for name in node.names
-        ]
-
-        # Get the full names of all the imports that are not whitelisted.
-        scoped_imports = [
-            name for name in module_names if name not in self._allow_any_import_level
-        ]
-
-        if scoped_imports:
-            self.add_message(
-                "import-outside-toplevel", args=", ".join(scoped_imports), node=node
-            )
 
 
 def register(linter):

@@ -18,7 +18,6 @@
 """
 import codecs
 import os
-import subprocess
 import sys
 import tempfile
 from os import path as osp
@@ -85,6 +84,8 @@ class DotBackend:
         :rtype: str
         :return: a path to the generated file
         """
+        import subprocess  # introduced in py 2.4
+
         name = self.graphname
         if outputfile is not None:
             _, _, target = target_info_from_filename(outputfile)
