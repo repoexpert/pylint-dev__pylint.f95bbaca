@@ -2259,10 +2259,7 @@ class PassChecker(_BasicChecker):
 
     @utils.check_messages("unnecessary-pass")
     def visit_pass(self, node):
-        if len(node.parent.child_sequence(node)) > 1 or (
-            isinstance(node.parent, (astroid.ClassDef, astroid.FunctionDef))
-            and (node.parent.doc is not None)
-        ):
+        if len(node.parent.child_sequence(node)) > 1:
             self.add_message("unnecessary-pass", node=node)
 
 

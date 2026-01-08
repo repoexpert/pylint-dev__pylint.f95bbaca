@@ -451,6 +451,7 @@ def check_messages(*messages: str) -> Callable:
 
 class IncompleteFormatString(Exception):
     """A format string ended in the middle of a format specifier."""
+    pass
 
 
 class UnsupportedFormatCharacter(Exception):
