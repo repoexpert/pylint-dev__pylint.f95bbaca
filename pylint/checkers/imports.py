@@ -503,10 +503,8 @@ class ImportsChecker(BaseChecker):
             self._check_deprecated_module(node, name)
             self._check_preferred_module(node, name)
             imported_module = self._get_imported_module(node, name)
-            if isinstance(node.parent, astroid.Module):
-                # Allow imports nested
-                self._check_position(node)
             if isinstance(node.scope(), astroid.Module):
+                self._check_position(node)
                 self._record_import(node, imported_module)
 
             if imported_module is None:
@@ -529,10 +527,8 @@ class ImportsChecker(BaseChecker):
         self._check_reimport(node, basename=basename, level=node.level)
         self._check_toplevel(node)
 
-        if isinstance(node.parent, astroid.Module):
-            # Allow imports nested
-            self._check_position(node)
         if isinstance(node.scope(), astroid.Module):
+            self._check_position(node)
             self._record_import(node, imported_module)
         if imported_module is None:
             return
@@ -580,13 +576,7 @@ class ImportsChecker(BaseChecker):
             return
         if not isinstance(node.parent, astroid.Module):
             return
-        nested_allowed = [astroid.TryExcept, astroid.TryFinally]
-        is_nested_allowed = [
-            allowed for allowed in nested_allowed if isinstance(node, allowed)
-        ]
-        if is_nested_allowed and any(
-            node.nodes_of_class((astroid.Import, astroid.ImportFrom))
-        ):
+        if any(node.nodes_of_class((astroid.Import, astroid.ImportFrom))):
             return
         if isinstance(node, astroid.Assign):
             # Add compatibility for module level dunder names
@@ -609,7 +599,7 @@ class ImportsChecker(BaseChecker):
         visit_assign
     ) = (
         visit_ifexp
-    ) = visit_comprehension = visit_expr = visit_if = compute_first_non_import_node
+    ) = visit_comprehension = visit_if = compute_first_non_import_node
 
     def visit_functiondef(self, node):
         if not self.linter.is_message_enabled("wrong-import-position", node.fromlineno):
