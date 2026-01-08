@@ -58,7 +58,10 @@ class MessageDefinitionStore:
         ]
 
     def get_msg_display_string(self, msgid_or_symbol: str):
-        """Generates a user-consumable representation of a message. """
+        """Generates a user-consumable representation of a message.
+
+        Can be just the message ID or the ID and the symbol.
+        """
         message_definitions = self.get_message_definitions(msgid_or_symbol)
         if len(message_definitions) == 1:
             return repr(message_definitions[0].symbol)
