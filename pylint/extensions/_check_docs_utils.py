@@ -24,7 +24,11 @@ from typing import List
 
 import astroid
 
-from pylint.checkers import utils
+from pylint.checkers.utils import (
+    inherit_from_std_ex,
+    node_ignores_exception,
+    safe_infer,
+)
 
 
 def space_indentation(s):
@@ -36,51 +40,6 @@ def space_indentation(s):
     :return: number of leading spaces
     """
     return len(s) - len(s.lstrip(" "))
-
-
-def get_setters_property_name(node):
-    """Get the name of the property that the given node is a setter for.
-
-    :param node: The node to get the property name for.
-    :type node: str
-
-    :rtype: str or None
-    :returns: The name of the property that the node is a setter for,
-        or None if one could not be found.
-    """
-    decorators = node.decorators.nodes if node.decorators else []
-    for decorator in decorators:
-        if (
-            isinstance(decorator, astroid.Attribute)
-            and decorator.attrname == "setter"
-            and isinstance(decorator.expr, astroid.Name)
-        ):
-            return decorator.expr.name
-    return None
-
-
-def get_setters_property(node):
-    """Get the property node for the given setter node.
-
-    :param node: The node to get the property for.
-    :type node: astroid.FunctionDef
-
-    :rtype: astroid.FunctionDef or None
-    :returns: The node relating to the property of the given setter node,
-        or None if one could not be found.
-    """
-    property_ = None
-
-    property_name = get_setters_property_name(node)
-    class_node = utils.node_frame_class(node)
-    if property_name and class_node:
-        class_attrs = class_node.getattr(node.name)
-        for attr in class_attrs:
-            if utils.decorated_with_property(attr):
-                property_ = attr
-                break
-
-    return property_
 
 
 def returns_something(return_node):
@@ -131,19 +90,13 @@ def possible_exc_types(node):
     """
     excs = []
     if isinstance(node.exc, astroid.Name):
-        inferred = utils.safe_infer(node.exc)
+        inferred = safe_infer(node.exc)
         if inferred:
             excs = [inferred.name]
-    elif node.exc is None:
-        handler = node.parent
-        while handler and not isinstance(handler, astroid.ExceptHandler):
-            handler = handler.parent
-
-        if handler and handler.type:
-            inferred_excs = astroid.unpack_infer(handler.type)
-            excs = (exc.name for exc in inferred_excs if exc is not astroid.Uninferable)
-    else:
-        target = _get_raise_target(node)
+    elif isinstance(node.exc, astroid.Call) and isinstance(
+        node.exc.func, astroid.Name
+    ):
+        target = safe_infer(node.exc.func)
         if isinstance(target, astroid.ClassDef):
             excs = [target.name]
         elif isinstance(target, astroid.FunctionDef):
@@ -152,18 +105,26 @@ def possible_exc_types(node):
                     # return from inner function - ignore it
                     continue
 
-                val = utils.safe_infer(ret.value)
+                val = safe_infer(ret.value)
                 if (
                     val
                     and isinstance(val, (astroid.Instance, astroid.ClassDef))
-                    and utils.inherit_from_std_ex(val)
+                    and inherit_from_std_ex(val)
                 ):
                     excs.append(val.name)
+    elif node.exc is None:
+        handler = node.parent
+        while handler and not isinstance(handler, astroid.ExceptHandler):
+            handler = handler.parent
+
+        if handler and handler.type:
+            inferred_excs = astroid.unpack_infer(handler.type)
+            excs = (exc.name for exc in inferred_excs if exc is not astroid.Uninferable)
 
     try:
-        return {exc for exc in excs if not utils.node_ignores_exception(node, exc)}
+        return set(exc for exc in excs if not node_ignores_exception(node, exc))
     except astroid.InferenceError:
-        return set()
+        return ()
 
 
 def docstringify(docstring, default_type="default"):
@@ -214,12 +175,6 @@ class Docstring:
         return False
 
     def has_rtype(self):
-        return False
-
-    def has_property_returns(self):
-        return False
-
-    def has_property_type(self):
         return False
 
     def has_yields(self):
@@ -295,15 +250,6 @@ class SphinxDocstring(Docstring):
     )
     re_type_in_docstring = re.compile(re_type_raw, re.X | re.S)
 
-    re_property_type_raw = r"""
-        :type:                  # Sphinx keyword
-        \s+                     # whitespace
-        {type}                  # type declaration
-        """.format(
-        type=re_multiple_simple_type
-    )
-    re_property_type_in_docstring = re.compile(re_property_type_raw, re.X | re.S)
-
     re_raise_raw = r"""
         :                       # initial colon
         (?:                     # Sphinx keyword
@@ -331,7 +277,6 @@ class SphinxDocstring(Docstring):
             or self.re_raise_in_docstring.search(self.doc)
             or self.re_rtype_in_docstring.search(self.doc)
             or self.re_returns_in_docstring.search(self.doc)
-            or self.re_property_type_in_docstring.search(self.doc)
         )
 
     def exceptions(self):
@@ -360,20 +305,6 @@ class SphinxDocstring(Docstring):
             return False
 
         return bool(self.re_rtype_in_docstring.search(self.doc))
-
-    def has_property_returns(self):
-        if not self.doc:
-            return False
-
-        # The summary line is the return doc,
-        # so the first line must not be a known directive.
-        return not self.doc.lstrip().startswith(":")
-
-    def has_property_type(self):
-        if not self.doc:
-            return False
-
-        return bool(self.re_property_type_in_docstring.search(self.doc))
 
     def match_param_docs(self):
         params_with_doc = set()
@@ -409,10 +340,6 @@ class EpytextDocstring(SphinxDocstring):
         SphinxDocstring.re_type_raw.replace(":", "@", 1), re.X | re.S
     )
 
-    re_property_type_in_docstring = re.compile(
-        SphinxDocstring.re_property_type_raw.replace(":", "@", 1), re.X | re.S
-    )
-
     re_raise_in_docstring = re.compile(
         SphinxDocstring.re_raise_raw.replace(":", "@", 1), re.X | re.S
     )
@@ -429,18 +356,6 @@ class EpytextDocstring(SphinxDocstring):
     )
 
     re_returns_in_docstring = re.compile(r"@returns?:")
-
-    def has_property_returns(self):
-        if not self.doc:
-            return False
-
-        # If this is a property docstring, the summary is the return doc.
-        if self.has_property_type():
-            # The summary line is the return doc,
-            # so the first line must not be a known directive.
-            return not self.doc.lstrip().startswith("@")
-
-        return False
 
 
 class GoogleDocstring(Docstring):
@@ -519,16 +434,6 @@ class GoogleDocstring(Docstring):
         re.X | re.S | re.M,
     )
 
-    re_property_returns_line = re.compile(
-        r"""
-        ^{type}:                       # indentifier
-        \s* (.*)                       # Summary line / description
-    """.format(
-            type=re_multiple_type
-        ),
-        re.X | re.S | re.M,
-    )
-
     re_yields_section = re.compile(
         _re_section_template.format(r"Yields?"), re.X | re.S | re.M
     )
@@ -543,7 +448,6 @@ class GoogleDocstring(Docstring):
             or self.re_raise_section.search(self.doc)
             or self.re_returns_section.search(self.doc)
             or self.re_yields_section.search(self.doc)
-            or self.re_property_returns_line.search(self._first_line())
         )
 
     def has_params(self):
@@ -583,23 +487,6 @@ class GoogleDocstring(Docstring):
                 return True
 
         return False
-
-    def has_property_returns(self):
-        # The summary line is the return doc,
-        # so the first line must not be a known directive.
-        first_line = self._first_line()
-        return not bool(
-            self.re_param_section.search(first_line)
-            or self.re_raise_section.search(first_line)
-            or self.re_returns_section.search(first_line)
-            or self.re_yields_section.search(first_line)
-        )
-
-    def has_property_type(self):
-        if not self.doc:
-            return False
-
-        return bool(self.re_property_returns_line.match(self._first_line()))
 
     def has_yields(self):
         if not self.doc:
@@ -670,9 +557,6 @@ class GoogleDocstring(Docstring):
                 params_with_doc.add(param_name)
 
         return params_with_doc, params_with_type
-
-    def _first_line(self):
-        return self.doc.lstrip().split("\n", 1)[0]
 
     @staticmethod
     def min_section_indent(section_match):
