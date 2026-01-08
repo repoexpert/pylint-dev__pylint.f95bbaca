@@ -50,6 +50,7 @@ https://www.python.org/doc/essays/styleguide/
 Some parts of the process_token method is based from The Tab Nanny std module.
 """
 
+import keyword
 import tokenize
 from functools import reduce  # pylint: disable=redefined-builtin
 from tokenize import TokenInfo
@@ -118,6 +119,13 @@ _MUST = 0
 _MUST_NOT = 1
 _IGNORE = 2
 
+# Whitespace checking config constants
+_DICT_SEPARATOR = "dict-separator"
+_TRAILING_COMMA = "trailing-comma"
+_EMPTY_LINE = "empty-line"
+_NO_SPACE_CHECK_CHOICES = [_TRAILING_COMMA, _DICT_SEPARATOR, _EMPTY_LINE]
+_DEFAULT_NO_SPACE_CHECK_CHOICES = [_TRAILING_COMMA, _DICT_SEPARATOR]
+
 MSGS = {
     "C0301": (
         "Line too long (%s/%s)",
@@ -168,6 +176,21 @@ MSGS = {
         "Used when a single item in parentheses follows an if, for, or "
         "other keyword.",
     ),
+    "C0326": (
+        "%s space %s %s %s\n%s",
+        "bad-whitespace",
+        (
+            "Used when a wrong number of spaces is used around an operator, "
+            "bracket or block opener."
+        ),
+        {
+            "old_names": [
+                ("C0323", "no-space-after-operator"),
+                ("C0324", "no-space-after-comma"),
+                ("C0322", "no-space-before-operator"),
+            ]
+        },
+    ),
     "C0327": (
         "Mixed line endings LF and CRLF",
         "mixed-line-endings",
@@ -179,6 +202,26 @@ MSGS = {
         "Used when there is different newline than expected.",
     ),
 }
+
+
+def _underline_token(token):
+    length = token.end[1] - token.start[1]
+    offset = token.start[1]
+    referenced_line = token.line
+    # If the referenced line does not end with a newline char, fix it
+    if referenced_line[-1] != "\n":
+        referenced_line += "\n"
+    return referenced_line + (" " * offset) + ("^" * length)
+
+
+def _column_distance(token1, token2):
+    if token1 == token2:
+        return 0
+    if token2.end < token1.end:
+        token1, token2 = token2, token1
+    if token1.end[0] != token2.start[0]:
+        return None
+    return token2.start[1] - token1.end[1]
 
 
 def _last_token_on_line_is(tokens, line_end, token):
@@ -291,6 +334,24 @@ class FormatChecker(BaseTokenChecker):
             },
         ),
         (
+            "no-space-check",
+            {
+                "default": ",".join(_DEFAULT_NO_SPACE_CHECK_CHOICES),
+                "metavar": ",".join(_NO_SPACE_CHECK_CHOICES),
+                "type": "multiple_choice",
+                "choices": _NO_SPACE_CHECK_CHOICES,
+                "help": (
+                    "List of optional constructs for which whitespace "
+                    "checking is disabled. "
+                    "`" + _DICT_SEPARATOR + "` is used to allow tabulation "
+                    "in dicts, etc.: {1  : 1,\\n222: 2}. "
+                    "`" + _TRAILING_COMMA + "` allows a space between comma "
+                    "and closing bracket: (a, ). "
+                    "`" + _EMPTY_LINE + "` allows space-only lines."
+                ),
+            },
+        ),
+        (
             "max-module-lines",
             {
                 "default": 1000,
@@ -366,22 +427,25 @@ class FormatChecker(BaseTokenChecker):
         start: int; the position of the keyword in the token list.
         """
         # If the next token is not a paren, we're fine.
-        if self._bracket_stack[-1] == ":" and tokens[start].string == "for":
+        if self._inside_brackets(":") and tokens[start].string == "for":
             self._bracket_stack.pop()
         if tokens[start + 1].string != "(":
             return
+
         found_and_or = False
         contains_walrus_operator = False
         walrus_operator_depth = 0
         depth = 0
         keyword_token = str(tokens[start].string)
         line_num = tokens[start].start[0]
+
         for i in range(start, len(tokens) - 1):
             token = tokens[i]
 
             # If we hit a newline, then assume any parens were for continuation.
             if token.type == tokenize.NL:
                 return
+
             # Since the walrus operator doesn't exist below python3.8, the tokenizer
             # generates independent tokens
             if (
@@ -423,26 +487,187 @@ class FormatChecker(BaseTokenChecker):
                 return
             elif depth == 1:
                 # This is a tuple, which is always acceptable.
-                if token[1] == ",":
+                if token.string == ",":
                     return
                 # 'and' and 'or' are the only boolean operators with lower precedence
                 # than 'not', so parens are only required when they are found.
-                if token[1] in ("and", "or"):
+                if token.string in ("and", "or"):
                     found_and_or = True
                 # A yield inside an expression must always be in parentheses,
                 # quit early without error.
-                elif token[1] == "yield":
+                elif token.string == "yield":
                     return
                 # A generator expression always has a 'for' token in it, and
                 # the 'for' token is only legal inside parens when it is in a
                 # generator expression.  The parens are necessary here, so bail
                 # without an error.
-                elif token[1] == "for":
+                elif token.string == "for":
                     return
 
+    def _opening_bracket(self, tokens, i):
+        self._bracket_stack.append(tokens[i].string)
+        # Special case: ignore slices
+        if tokens[i].string == "[" and tokens[i + 1].string == ":":
+            return
+
+        if i > 0 and (
+            tokens[i - 1].type == tokenize.NAME
+            and not (keyword.iskeyword(tokens[i - 1].string))
+            or tokens[i - 1].string in _CLOSING_BRACKETS
+        ):
+            self._check_space(tokens, i, (_MUST_NOT, _MUST_NOT))
+        else:
+            self._check_space(tokens, i, (_IGNORE, _MUST_NOT))
+
+    def _closing_bracket(self, tokens, i):
+        if self._inside_brackets(":"):
+            self._bracket_stack.pop()
+        self._bracket_stack.pop()
+        # Special case: ignore slices
+        if tokens[i - 1].string == ":" and tokens[i].string == "]":
+            return
+        policy_before = _MUST_NOT
+        if tokens[i].string in _CLOSING_BRACKETS and tokens[i - 1].string == ",":
+            if _TRAILING_COMMA in self.config.no_space_check:
+                policy_before = _IGNORE
+
+        self._check_space(tokens, i, (policy_before, _IGNORE))
+
+    def _has_valid_type_annotation(self, tokens, i):
+        """Extended check of PEP-484 type hint presence"""
+        if not self._inside_brackets("("):
+            return False
+        # token_info
+        # type string start end line
+        #  0      1     2    3    4
+        bracket_level = 0
+        for token in tokens[i - 1 :: -1]:
+            if token.string == ":":
+                return True
+            if token.string == "(":
+                return False
+            if token.string == "]":
+                bracket_level += 1
+            elif token.string == "[":
+                bracket_level -= 1
+            elif token.string == ",":
+                if not bracket_level:
+                    return False
+            elif token.string in (".", "..."):
+                continue
+            elif token.type not in (tokenize.NAME, tokenize.STRING, tokenize.NL):
+                return False
+        return False
+
+    def _check_equals_spacing(self, tokens, i):
+        """Check the spacing of a single equals sign."""
+        if self._has_valid_type_annotation(tokens, i):
+            self._check_space(tokens, i, (_MUST, _MUST))
+        elif self._inside_brackets("(") or self._inside_brackets("lambda"):
+            self._check_space(tokens, i, (_MUST_NOT, _MUST_NOT))
+        else:
+            self._check_space(tokens, i, (_MUST, _MUST))
+
+    def _open_lambda(self, tokens, i):  # pylint:disable=unused-argument
+        self._bracket_stack.append("lambda")
+
+    def _handle_colon(self, tokens, i):
+        # Special case: ignore slices
+        if self._inside_brackets("["):
+            return
+        if self._inside_brackets("{") and _DICT_SEPARATOR in self.config.no_space_check:
+            policy = (_IGNORE, _IGNORE)
+        else:
+            policy = (_MUST_NOT, _MUST)
+        self._check_space(tokens, i, policy)
+
+        if self._inside_brackets("lambda"):
+            self._bracket_stack.pop()
+        elif self._inside_brackets("{"):
+            self._bracket_stack.append(":")
+
+    def _handle_comma(self, tokens, i):
+        # Only require a following whitespace if this is
+        # not a hanging comma before a closing bracket.
+        if tokens[i + 1].string in _CLOSING_BRACKETS:
+            self._check_space(tokens, i, (_MUST_NOT, _IGNORE))
+        else:
+            self._check_space(tokens, i, (_MUST_NOT, _MUST))
+        if self._inside_brackets(":"):
+            self._bracket_stack.pop()
+
+    def _check_surrounded_by_space(self, tokens, i):
+        """Check that a binary operator is surrounded by exactly one space."""
+        self._check_space(tokens, i, (_MUST, _MUST))
+
+    def _check_space(self, tokens, i, policies):
+        def _policy_string(policy):
+            if policy == _MUST:
+                return "Exactly one", "required"
+            return "No", "allowed"
+
+        def _name_construct(token):
+            if token.string == ",":
+                return "comma"
+            if token.string == ":":
+                return ":"
+            if token.string in "()[]{}":
+                return "bracket"
+            if token.string in ("<", ">", "<=", ">=", "!=", "=="):
+                return "comparison"
+            if self._inside_brackets("("):
+                return "keyword argument assignment"
+            return "assignment"
+
+        good_space = [True, True]
+        token = tokens[i]
+        pairs = [(tokens[i - 1], token), (token, tokens[i + 1])]
+
+        for other_idx, (policy, token_pair) in enumerate(zip(policies, pairs)):
+            if token_pair[other_idx].type in _EOL or policy == _IGNORE:
+                continue
+
+            distance = _column_distance(*token_pair)
+            if distance is None:
+                continue
+            good_space[other_idx] = (policy == _MUST and distance == 1) or (
+                policy == _MUST_NOT and distance == 0
+            )
+
+        warnings = []
+        if not any(good_space) and policies[0] == policies[1]:
+            warnings.append((policies[0], "around"))
+        else:
+            for ok, policy, position in zip(good_space, policies, ("before", "after")):
+                if not ok:
+                    warnings.append((policy, position))
+        for policy, position in warnings:
+            construct = _name_construct(token)
+            count, state = _policy_string(policy)
+            self.add_message(
+                "bad-whitespace",
+                line=token.start[0],
+                args=(count, state, position, construct, _underline_token(token)),
+                col_offset=token.start[1],
+            )
+
+    def _inside_brackets(self, left):
+        return self._bracket_stack[-1] == left
+
     def _prepare_token_dispatcher(self):
+        raw = [
+            (_KEYWORD_TOKENS, self._check_keyword_parentheses),
+            (_OPENING_BRACKETS, self._opening_bracket),
+            (_CLOSING_BRACKETS, self._closing_bracket),
+            (["="], self._check_equals_spacing),
+            (_SPACED_OPERATORS, self._check_surrounded_by_space),
+            ([","], self._handle_comma),
+            ([":"], self._handle_colon),
+            (["lambda"], self._open_lambda),
+        ]
+
         dispatch = {}
-        for tokens, handler in [(_KEYWORD_TOKENS, self._check_keyword_parentheses)]:
+        for tokens, handler in raw:
             for token in tokens:
                 dispatch[token] = handler
         return dispatch
@@ -645,13 +870,16 @@ class FormatChecker(BaseTokenChecker):
         """
         if not line.endswith("\n"):
             self.add_message("missing-final-newline", line=i)
-            return
-        # exclude \f (formfeed) from the rstrip
-        stripped_line = line.rstrip("\t\n\r\v ")
-        if line[len(stripped_line) :] not in ("\n", "\r\n"):
-            self.add_message(
-                "trailing-whitespace", line=i, col_offset=len(stripped_line)
-            )
+        else:
+            # exclude \f (formfeed) from the rstrip
+            stripped_line = line.rstrip("\t\n\r\v ")
+            if not stripped_line and _EMPTY_LINE in self.config.no_space_check:
+                # allow empty lines
+                pass
+            elif line[len(stripped_line) :] not in ("\n", "\r\n"):
+                self.add_message(
+                    "trailing-whitespace", line=i, col_offset=len(stripped_line)
+                )
 
     def check_line_length(self, line: str, i: int) -> None:
         """
