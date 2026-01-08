@@ -1,8 +1,7 @@
-# -*- coding: utf-8 -*-
 # Copyright (c) 2006-2015 LOGILAB S.A. (Paris, FRANCE) <contact@logilab.fr>
 # Copyright (c) 2012-2014 Google, Inc.
 # Copyright (c) 2013 buck@yelp.com <buck@yelp.com>
-# Copyright (c) 2014-2020 Claudiu Popa <pcmanticore@gmail.com>
+# Copyright (c) 2014-2016 Claudiu Popa <pcmanticore@gmail.com>
 # Copyright (c) 2014 Brett Cannon <brett@python.org>
 # Copyright (c) 2014 Arun Persaud <arun@nubati.net>
 # Copyright (c) 2015-2016 Moises Lopez <moylop260@vauxoo.com>
@@ -545,13 +544,13 @@ class ImportsChecker(BaseChecker):
     @check_messages(*MSGS)
     def leave_module(self, node):
         # Check imports are grouped by category (standard, 3rd party, local)
-        std_imports, ext_imports, loc_imports = self._check_imports_order(node)
+        std_imports, extern_imports, local_imports = self._check_imports_order(node)
 
         # Check that imports are grouped by package within a given category
         met_import = set()  # set for 'import x' style
         met_from = set()  # set for 'from x import y' style
         current_package = None
-        for import_node, import_name in std_imports + ext_imports + loc_imports:
+        for import_node, import_name in std_imports + extern_imports + local_imports:
             if not self.linter.is_message_enabled(
                 "ungrouped-imports", import_node.fromlineno
             ):
@@ -698,16 +697,17 @@ class ImportsChecker(BaseChecker):
 
         Imports must follow this order: standard, 3rd party, local
         """
-        std_imports = []
-        third_party_imports = []
-        first_party_imports = []
-        # need of a list that holds third or first party ordered import
-        external_imports = []
+        extern_imports = []
         local_imports = []
-        third_party_not_ignored = []
-        first_party_not_ignored = []
+        std_imports = []
+        extern_not_ignored = []
         local_not_ignored = []
-        isort_driver = IsortDriver(self.config)
+        isort_obj = isort.SortImports(
+            file_contents="",
+            known_third_party=self.config.known_third_party,
+            known_standard_library=self.config.known_standard_library,
+            known_first_party=self.linter.config.known_first_party,
+        )
         for node, modname in self._imports_stack:
             if modname.startswith("."):
                 package = "." + modname.split(".")[1]
@@ -717,15 +717,10 @@ class ImportsChecker(BaseChecker):
             ignore_for_import_order = not self.linter.is_message_enabled(
                 "wrong-import-order", node.fromlineno
             )
-            import_category = isort_driver.place_module(package)
-            node_and_package_import = (node, package)
+            import_category = isort_obj.place_module(package)
             if import_category in ("FUTURE", "STDLIB"):
-                std_imports.append(node_and_package_import)
-                wrong_import = (
-                    third_party_not_ignored
-                    or first_party_not_ignored
-                    or local_not_ignored
-                )
+                std_imports.append((node, package))
+                wrong_import = extern_not_ignored or local_not_ignored
                 if self._is_fallback_import(node, wrong_import):
                     continue
                 if wrong_import and not nested:
@@ -737,33 +732,17 @@ class ImportsChecker(BaseChecker):
                             '"%s"' % wrong_import[0][0].as_string(),
                         ),
                     )
-            elif import_category == "THIRDPARTY":
-                third_party_imports.append(node_and_package_import)
-                external_imports.append(node_and_package_import)
+            elif import_category in ("FIRSTPARTY", "THIRDPARTY"):
+                extern_imports.append((node, package))
                 if not nested and not ignore_for_import_order:
-                    third_party_not_ignored.append(node_and_package_import)
-                wrong_import = first_party_not_ignored or local_not_ignored
-                if wrong_import and not nested:
-                    self.add_message(
-                        "wrong-import-order",
-                        node=node,
-                        args=(
-                            'third party import "%s"' % node.as_string(),
-                            '"%s"' % wrong_import[0][0].as_string(),
-                        ),
-                    )
-            elif import_category == "FIRSTPARTY":
-                first_party_imports.append(node_and_package_import)
-                external_imports.append(node_and_package_import)
-                if not nested and not ignore_for_import_order:
-                    first_party_not_ignored.append(node_and_package_import)
+                    extern_not_ignored.append((node, package))
                 wrong_import = local_not_ignored
                 if wrong_import and not nested:
                     self.add_message(
                         "wrong-import-order",
                         node=node,
                         args=(
-                            'first party import "%s"' % node.as_string(),
+                            'external import "%s"' % node.as_string(),
                             '"%s"' % wrong_import[0][0].as_string(),
                         ),
                     )
@@ -771,7 +750,7 @@ class ImportsChecker(BaseChecker):
                 local_imports.append((node, package))
                 if not nested and not ignore_for_import_order:
                     local_not_ignored.append((node, package))
-        return std_imports, external_imports, local_imports
+        return std_imports, extern_imports, local_imports
 
     def _get_imported_module(self, importnode, modname):
         try:
