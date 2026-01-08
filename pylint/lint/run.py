@@ -71,13 +71,7 @@ group are mutually exclusive.",
     def _return_one(*args):  # pylint: disable=unused-argument
         return 1
 
-    def __init__(
-        self,
-        args,
-        reporter=None,
-        exit=True,
-        do_exit=UNUSED_PARAM_SENTINEL,
-    ):  # pylint: disable=redefined-builtin
+    def __init__(self, args, reporter=None, do_exit=True):
         self._rcfile = None
         self._version_asked = False
         self._plugins = []
@@ -365,7 +359,7 @@ group are mutually exclusive.",
             )
             exit = do_exit
 
-        if exit:
+        if do_exit:
             if linter.config.exit_zero:
                 sys.exit(0)
             else:
