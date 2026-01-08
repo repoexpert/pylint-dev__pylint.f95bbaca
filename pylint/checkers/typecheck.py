@@ -795,18 +795,6 @@ accessed. Python regular expressions are accepted.",
             },
         ),
         (
-            "contextmanager-decorators",
-            {
-                "default": ["contextlib.contextmanager"],
-                "type": "csv",
-                "metavar": "<decorator names>",
-                "help": "List of decorators that produce context managers, "
-                "such as contextlib.contextmanager. Add to this list "
-                "to register other decorators that produce valid "
-                "context managers.",
-            },
-        ),
-        (
             "missing-member-hint-distance",
             {
                 "default": 1,
@@ -1570,9 +1558,7 @@ accessed. Python regular expressions are accepted.",
             if isinstance(inferred, bases.Generator):
                 # Check if we are dealing with a function decorated
                 # with contextlib.contextmanager.
-                if decorated_with(
-                    inferred.parent, self.config.contextmanager_decorators
-                ):
+                if decorated_with(inferred.parent, ["contextlib.contextmanager"]):
                     continue
                 # If the parent of the generator is not the context manager itself,
                 # that means that it could have been returned from another
@@ -1596,7 +1582,7 @@ accessed. Python regular expressions are accepted.",
                     scope = inferred_path.scope()
                     if not isinstance(scope, astroid.FunctionDef):
                         continue
-                    if decorated_with(scope, self.config.contextmanager_decorators):
+                    if decorated_with(scope, ["contextlib.contextmanager"]):
                         break
                 else:
                     self.add_message(
