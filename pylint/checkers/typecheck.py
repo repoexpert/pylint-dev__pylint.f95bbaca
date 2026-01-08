@@ -65,7 +65,7 @@ import astroid
 import astroid.arguments
 import astroid.context
 import astroid.nodes
-from astroid import bases, decorators, exceptions, helpers, modutils, objects
+from astroid import bases, exceptions, helpers, objects
 from astroid.interpreter import dunder_lookup
 
 from pylint.checkers import BaseChecker, utils
@@ -89,7 +89,6 @@ from pylint.checkers.utils import (
     supports_setitem,
 )
 from pylint.interfaces import INFERENCE, IAstroidChecker
-from pylint.utils import get_global_option
 
 BUILTINS = builtins.__name__
 STR_FORMAT = {"%s.str.format" % BUILTINS}
@@ -251,15 +250,6 @@ MSGS = {
         "no-member",
         "Used when a variable is accessed for an unexistent member.",
         {"old_names": [("E1103", "maybe-no-member")]},
-    ),
-    "I1101": (
-        "%s %r has no %r member%s, but source is unavailable. Consider "
-        "adding this module to extension-pkg-whitelist if you want "
-        "to perform analysis based on run-time introspection of living objects.",
-        "c-extension-no-member",
-        "Used when a variable is accessed for non-existent member of C "
-        "extension. Due to unavailability of source static analysis is impossible, "
-        "but it may be performed by introspecting living objects in run-time.",
     ),
     "E1102": (
         "%s is not callable",
@@ -684,13 +674,6 @@ def _infer_from_metaclass_constructor(cls, func):
     return inferred or None
 
 
-def _is_c_extension(module_node):
-    return (
-        not modutils.is_standard_module(module_node.name)
-        and not module_node.fully_defined()
-    )
-
-
 def _is_invalid_isinstance_type(arg):
     # Return True if we are sure that arg is not a type
     inferred = utils.safe_infer(arg)
@@ -848,10 +831,6 @@ accessed. Python regular expressions are accepted.",
         ),
     )
 
-    @decorators.cachedproperty
-    def _suggestion_mode(self):
-        return get_global_option(self, "suggestion-mode", default=True)
-
     def open(self):
         # do this in open since config not fully initialized in __init__
         # generated_members may contain regular expressions
@@ -907,7 +886,7 @@ accessed. Python regular expressions are accepted.",
     def visit_delattr(self, node):
         self.visit_attribute(node)
 
-    @check_messages("no-member", "c-extension-no-member")
+    @check_messages("no-member")
     def visit_attribute(self, node):
         """check that the accessed attribute exists
 
@@ -995,39 +974,23 @@ accessed. Python regular expressions are accepted.",
                     continue
                 done.add(actual)
 
-                msg, hint = self._get_nomember_msgid_hint(node, owner)
+                if self.config.missing_member_hint:
+                    hint = _missing_member_hint(
+                        owner,
+                        node.attrname,
+                        self.config.missing_member_hint_distance,
+                        self.config.missing_member_max_choices,
+                    )
+                else:
+                    hint = ""
                 self.add_message(
-                    msg,
+                    "no-member",
                     node=node,
                     args=(owner.display_type(), name, node.attrname, hint),
                     confidence=INFERENCE,
                 )
 
-    def _get_nomember_msgid_hint(self, node, owner):
-        suggestions_are_possible = self._suggestion_mode and isinstance(
-            owner, astroid.Module
-        )
-        if suggestions_are_possible and _is_c_extension(owner):
-            msg = "c-extension-no-member"
-            hint = ""
-        else:
-            msg = "no-member"
-            if self.config.missing_member_hint:
-                hint = _missing_member_hint(
-                    owner,
-                    node.attrname,
-                    self.config.missing_member_hint_distance,
-                    self.config.missing_member_max_choices,
-                )
-            else:
-                hint = ""
-        return msg, hint
-
-    @check_messages(
-        "assignment-from-no-return",
-        "assignment-from-none",
-        "non-str-assignment-to-dunder-name",
-    )
+    @check_messages("assignment-from-no-return", "assignment-from-none")
     def visit_assign(self, node):
         """
         Process assignments in the AST.
