@@ -1273,25 +1273,6 @@ def is_postponed_evaluation_enabled(node: astroid.node_classes.NodeNG) -> bool:
     return "annotations" in module.future_imports
 
 
-def is_subclass_of(child: astroid.ClassDef, parent: astroid.ClassDef) -> bool:
-    """
-    Check if first node is a subclass of second node.
-    :param child: Node to check for subclass.
-    :param parent: Node to check for superclass.
-    :returns: True if child is derived from parent. False otherwise.
-    """
-    if not all(isinstance(node, astroid.ClassDef) for node in (child, parent)):
-        return False
-
-    for ancestor in child.ancestors():
-        try:
-            if helpers.is_subtype(ancestor, parent):
-                return True
-        except _NonDeducibleTypeHierarchy:
-            continue
-    return False
-
-
 @lru_cache(maxsize=1024)
 def is_overload_stub(node: astroid.node_classes.NodeNG) -> bool:
     """Check if a node if is a function stub decorated with typing.overload.
