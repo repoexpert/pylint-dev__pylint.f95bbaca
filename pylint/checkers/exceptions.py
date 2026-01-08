@@ -170,7 +170,7 @@ MSGS = {
         'rewrite as "except (A, B):"',
     ),
     "W0715": (
-        "Exception arguments suggest string formatting might be intended",
+        "Arguments to %s suggest string formatting might be intended",
         "raising-format-tuple",
         "Used when passing multiple arguments to an exception "
         "constructor, the first of them a string literal containing what "
@@ -222,7 +222,9 @@ class ExceptionRaiseRefVisitor(BaseVisitor):
         ):
             msg = call.args[0].value
             if "%" in msg or ("{" in msg and "}" in msg):
-                self._checker.add_message("raising-format-tuple", node=self._node)
+                self._checker.add_message(
+                    "raising-format-tuple", node=self._node, args=call.func.name
+                )
 
 
 class ExceptionRaiseLeafVisitor(BaseVisitor):
